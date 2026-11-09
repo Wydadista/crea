@@ -615,6 +615,22 @@
         canvasSize: { ...p.canvasSize },
       };
     },
+    stingerPosition(p, at, track, ids = []) {
+      const clips = p.clips.filter((c) => c.track === track && !c.parentId);
+      if (!p.clips.length) return 0;
+      const end = (c) => c.start + api.duration(c);
+      const selected = clips.filter((c) => ids.includes(c.id));
+      // At a boundary prefer the clip ending there, rather than the next news item.
+      const target = selected.sort((a, b) => end(b) - end(a))[0] ||
+        clips.find((c) => Math.abs(end(c) - at) < 1e-7) ||
+        clips.find((c) => c.start <= at && end(c) > at) ||
+        clips.filter((c) => end(c) <= at).sort((a, b) => end(b) - end(a))[0];
+      if (!target) throw Error("Seleziona la clip dopo cui inserire lo stacchetto");
+      const members = target.groupId
+        ? clips.filter((c) => c.groupId === target.groupId)
+        : [target];
+      return Math.max(...members.map(end));
+    },
     insertStinger(input, preset, at, track, makeId) {
       if (
         !preset?.content?.clips?.length ||

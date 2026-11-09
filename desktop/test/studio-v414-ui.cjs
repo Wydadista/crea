@@ -363,10 +363,11 @@ const run = require("node:util").promisify(
     await page.locator(".stinger-insert").click();
     await page.waitForFunction(() => project.clips.length === 3);
     const inserted = await page.evaluate(() => clone(project));
-    assert.equal(inserted.clips.find((c) => c.id === "news").start, 4);
-    assert.equal(inserted.markers[0].time, 4);
+    assert.equal(inserted.clips.find((c) => c.id === "news").start, 0);
+    assert.equal(inserted.markers[0].time, 0);
     const stingers = inserted.clips.filter((c) => c.stingerId);
     assert.equal(stingers.length, 2);
+    assert.ok(stingers.every((c) => c.start === 6));
     assert.equal(stingers[0].linkId, stingers[1].linkId);
     assert.deepEqual(
       stingers.map((c) => (c.out - c.in) / c.speed).sort(),
@@ -381,7 +382,7 @@ const run = require("node:util").promisify(
       await page.evaluate(
         () => project.clips.find((c) => c.id === "news").start,
       ),
-      4,
+      0,
     );
     // Move a reusable unit by its video; music follows by exactly the same delta.
     await page.evaluate(() => {
@@ -407,7 +408,7 @@ const run = require("node:util").promisify(
     );
     await page.mouse.down();
     await page.mouse.move(
-      stingerRect.x + stingerRect.width / 2 + 12 * 40,
+      stingerRect.x + stingerRect.width / 2 + 6 * 40,
       stingerRect.y + stingerRect.height / 2,
       { steps: 8 },
     );
@@ -436,11 +437,11 @@ const run = require("node:util").promisify(
       c.start += 30;
       changed();
     });
-    assert.equal(await page.evaluate(() => project.markers[0].time), 36);
+    assert.equal(await page.evaluate(() => project.markers[0].time), 32);
     await page.evaluate(() => undo(history, future));
-    assert.equal(await page.evaluate(() => project.markers[0].time), 6);
+    assert.equal(await page.evaluate(() => project.markers[0].time), 2);
     await page.evaluate(() => undo(future, history));
-    assert.equal(await page.evaluate(() => project.markers[0].time), 36);
+    assert.equal(await page.evaluate(() => project.markers[0].time), 32);
     await page.evaluate(() => {
       const c = project.clips.find((c) => c.id === "news");
       project.clips = [c];

@@ -63,7 +63,10 @@ test("recorder keeps its topmost level across pause and meter ticks, respects mi
   update({ finishing: true });
   assert.equal(calls.filter((c) => c[0] === "setSize").length, 2);
   update({ active: false });
-  assert.deepEqual(calls.at(-1), ["setAlwaysOnTop", false, "screen-saver"]);
+  assert.ok(!calls.some((c) => c[0] === "setAlwaysOnTop" && !c[1]));
+  w.emit("blur");
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(calls.at(-1)[0], "moveTop");
   assert.ok(!calls.some((c) => ["focus", "show", "restore"].includes(c[0])));
   w.emit("closed");
 });

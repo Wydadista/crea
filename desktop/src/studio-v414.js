@@ -92,9 +92,9 @@
         remove = el("button", "stinger-delete", "×");
       add.disabled = !!preset.error;
       if (preset.error) card.title = preset.error;
-      add.title = "Inserisci al cursore, spostando le notizie successive";
+      add.title = "Inserisci alla fine della clip o sequenza unita selezionata";
       add.onclick = safe(() =>
-        insertPreset(preset.id, time, Number($("activeTrack").value)),
+        insertPreset(preset.id, time, Number($("activeTrack").value), true),
       );
       remove.title = "Rimuovi dalla raccolta";
       remove.setAttribute("aria-label", "Rimuovi stacchetto " + preset.name);
@@ -146,11 +146,14 @@
     await job;
     await refreshStingers();
   });
-  async function insertPreset(id, at, track) {
+  async function insertPreset(id, at, track, useSelection = false) {
     if (inserting) return;
     inserting = true;
     try {
       pause();
+      at = Timeline.stingerPosition(
+        project, at, track, useSelection ? [...selection] : [],
+      );
       const preset = await studio.loadStinger(id);
       const result = Timeline.insertStinger(project, preset, at, track, uid);
       checkpoint();
@@ -181,16 +184,7 @@
       0,
       (e.clientX - $("ruler").getBoundingClientRect().left) / scale,
     );
-    const edges = [
-      0,
-      ...project.clips
-        .filter((c) => c.track === track)
-        .flatMap((c) => [c.start, c.start + Timeline.duration(c)]),
-    ];
-    const nearest = edges.sort(
-      (a, b) => Math.abs(a - at) - Math.abs(b - at),
-    )[0];
-    if (Math.abs(nearest - at) * scale < 20) at = nearest;
+    at = Timeline.stingerPosition(project, at, track);
     return { at, track };
   }
   document.addEventListener(
@@ -204,7 +198,9 @@
       e.preventDefault();
       e.stopImmediatePropagation();
       e.dataTransfer.dropEffect = "copy";
-      const { at } = dropPosition(e);
+      let at;
+      try { ({ at } = dropPosition(e)); }
+      catch { clearGuide(); e.dataTransfer.dropEffect = "none"; return; }
       if (!guide) {
         guide = el("div", "stinger-insertion-guide");
         document.body.append(guide);
@@ -226,7 +222,10 @@
       if (!id || !e.target.closest(".timeline-panel")) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      const { at, track } = dropPosition(e);
+      let position;
+      try { position = dropPosition(e); }
+      catch (error) { clearGuide(); toast(error.message); return; }
+      const { at, track } = position;
       clearGuide();
       draggedPreset = null;
       safe(() => insertPreset(id, at, track))();

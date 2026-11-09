@@ -38,8 +38,8 @@ function recorderPresentation(window, workArea) {
         false,
       );
     }
-    if (pinned !== busy) {
-      pinned = busy;
+    if (!pinned) {
+      pinned = true;
       window.setAlwaysOnTop(pinned, "screen-saver");
       if (pinned) window.moveTop();
     }
