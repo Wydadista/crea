@@ -17,7 +17,7 @@ test("snap joins precise opposite edges only; edits never ripple and groups reta
   const origins = [{ c: b, start: b.start, track: b.track }];
   assert.equal(T.snap([a, b], origins, -1.95, 0, 0.1), -2);
   assert.equal(T.snap([a, b], origins, -1.8, 0, 0.1), -1.8);
-  assert.equal(T.snap([a, b], origins, -1.95, 1, 0.1), -1.95);
+  assert.equal(T.snap([a, b], origins, -1.95, 1, 0.1), -2);
   T.move([a, b], ["b"], -2);
   assert.equal(a.start, 1);
   assert.equal(b.start, 2);

@@ -60,7 +60,7 @@ test("fast edge crossing, slight overshoot, release hysteresis and magnet off at
       assert.deepEqual(clips, [a, b]);
     }
 });
-test("snap never creates secondary overlaps or pulls clips on a different row", () => {
+test("snap never creates secondary overlaps and aligns across rows", () => {
   const a = c("a", 0, 2),
     b = c("b", 5),
     d = c("d", 2.5),
@@ -78,8 +78,8 @@ test("snap never creates secondary overlaps or pulls clips on a different row", 
       enabled: true,
       scale: 40,
       previousDelta: 0,
-    }).latch,
-    null,
+    }).delta,
+    -3,
   );
 });
 test("only selected contiguous segments retime; other positions, source cuts and tracks are invariant", () => {

@@ -1272,55 +1272,68 @@ function bindTrack(track) {
     }
   };
   target.onpointerdown = (e) => {
-    if (e.target !== target || e.button !== 0) return;
-    pause();
-    $("activeTrack").value = track;
-    const x = e.clientX,
-      y = e.clientY,
-      rect = $("timeline").getBoundingClientRect(),
-      t0 = Math.max(0, (x - rect.left) / scale);
-    let moved = false;
-    const base = e.ctrlKey ? new Set(selection) : new Set();
-    captureMove(
-      e,
-      (ev) => {
-        if (Math.hypot(ev.clientX - x, ev.clientY - y) < 5 && !moved) return;
-        moved = true;
-        const a = Math.min(x, ev.clientX),
-          b = Math.max(x, ev.clientX),
-          top = Math.min(y, ev.clientY),
-          bottom = Math.max(y, ev.clientY);
-        selection = new Set(base);
-        for (const c of project.clips) {
-          const r = $("track" + c.track).getBoundingClientRect(),
-            l = rect.left + c.start * scale,
-            right = l + Timeline.duration(c) * scale;
-          if (right >= a && l <= b && r.bottom >= top && r.top <= bottom)
-            groupMembers([c.id]).forEach((id) => selection.add(id));
-        }
-        renderTimeline();
-        properties();
-        const mar = $("marquee");
-        mar.hidden = false;
-        Object.assign(mar.style, {
-          left: a - rect.left + "px",
-          top: top - rect.top + "px",
-          width: b - a + "px",
-          height: bottom - top + "px",
-        });
-      },
-      () => {
-        $("marquee").hidden = true;
-        if (!moved) {
-          selection.clear();
-          seek(t0);
-          properties();
-          renderTimeline();
-        }
-      },
-    );
+    if (e.target === target) beginMarquee(e, track);
   };
 }
+function beginMarquee(e, track = null) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  e.stopPropagation();
+  pause();
+  if (track !== null) $("activeTrack").value = track;
+  const x = e.clientX,
+    y = e.clientY,
+    rect = $("timeline").getBoundingClientRect(),
+    t0 = Math.max(0, (x - rect.left) / scale);
+  let moved = false;
+  const base = e.ctrlKey ? new Set(selection) : new Set();
+  captureMove(
+    e,
+    (ev) => {
+      if (Math.hypot(ev.clientX - x, ev.clientY - y) < 5 && !moved) return;
+      moved = true;
+      const a = Math.min(x, ev.clientX),
+        b = Math.max(x, ev.clientX),
+        top = Math.min(y, ev.clientY),
+        bottom = Math.max(y, ev.clientY);
+      selection = new Set(base);
+      for (const c of project.clips) {
+        const r = $("track" + c.track).getBoundingClientRect(),
+          l = rect.left + c.start * scale,
+          right = l + Timeline.duration(c) * scale;
+        if (right >= a && l <= b && r.bottom >= top && r.top <= bottom)
+          groupMembers([c.id]).forEach((id) => selection.add(id));
+      }
+      renderTimeline();
+      properties();
+      const mar = $("marquee");
+      mar.hidden = false;
+      Object.assign(mar.style, {
+        left: a - rect.left + "px",
+        top: top - rect.top + "px",
+        width: b - a + "px",
+        height: bottom - top + "px",
+      });
+    },
+    () => {
+      $("marquee").hidden = true;
+      if (!moved) {
+        selection.clear();
+        seek(t0);
+        properties();
+        renderTimeline();
+      }
+    },
+  );
+}
+$("timeline").addEventListener("pointerdown", (e) => {
+  if (
+    e.target === $("timeline") ||
+    e.target.classList.contains("timeline-base-spacer")
+  )
+    beginMarquee(e);
+});
+
 $("ruler").onpointerdown = (e) => {
   if (e.button !== 0) return;
   pause();

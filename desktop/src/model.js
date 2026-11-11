@@ -621,11 +621,13 @@
       const end = (c) => c.start + api.duration(c);
       const selected = clips.filter((c) => ids.includes(c.id));
       // At a boundary prefer the clip ending there, rather than the next news item.
-      const target = selected.sort((a, b) => end(b) - end(a))[0] ||
+      const target =
+        selected.sort((a, b) => end(b) - end(a))[0] ||
         clips.find((c) => Math.abs(end(c) - at) < 1e-7) ||
         clips.find((c) => c.start <= at && end(c) > at) ||
         clips.filter((c) => end(c) <= at).sort((a, b) => end(b) - end(a))[0];
-      if (!target) throw Error("Seleziona la clip dopo cui inserire lo stacchetto");
+      if (!target)
+        throw Error("Seleziona la clip dopo cui inserire lo stacchetto");
       const members = target.groupId
         ? clips.filter((c) => c.groupId === target.groupId)
         : [target];
@@ -1192,11 +1194,19 @@
       let correction = threshold + 1;
       for (const o of origins)
         for (const other of clips) {
-          if (ids.has(other.id) || other.track !== o.track + trackDelta)
-            continue;
+          if (ids.has(other.id)) continue;
           for (const [edge, target] of [
             [o.start, other.start + api.duration(other)],
             [o.start + api.duration(o.c), other.start],
+            ...(other.track !== o.track + trackDelta
+              ? [
+                  [o.start, other.start],
+                  [
+                    o.start + api.duration(o.c),
+                    other.start + api.duration(other),
+                  ],
+                ]
+              : []),
           ]) {
             const d = target - edge - delta;
             if (Math.abs(d) <= threshold && Math.abs(d) < Math.abs(correction))
@@ -1383,15 +1393,18 @@
         candidates = [];
       for (const o of origins)
         for (const other of clips) {
-          if (ids.has(other.id) || other.track !== o.track + trackDelta)
-            continue;
-          for (const edge of ["start", "end"]) {
+          if (ids.has(other.id)) continue;
+          const sameTrack = other.track === o.track + trackDelta;
+          for (const edge of sameTrack
+            ? ["start", "end"]
+            : ["start", "end", "align-start", "align-end"]) {
             const otherEnd = other.start + api.duration(other),
               originalEnd = o.start + api.duration(o.c);
             const previous = Number.isFinite(options.previousDelta)
               ? options.previousDelta
               : 0;
             if (
+              sameTrack &&
               trackDelta === 0 &&
               (edge === "start"
                 ? o.start < otherEnd - 1e-8 &&
@@ -1400,12 +1413,12 @@
                   originalEnd + previous > other.start + 1e-8)
             )
               continue;
-            const source =
-              edge === "start" ? o.start : o.start + api.duration(o.c);
-            const target =
-              edge === "start"
-                ? other.start + api.duration(other)
-                : other.start;
+            const source = ["start", "align-start"].includes(edge)
+              ? o.start
+              : o.start + api.duration(o.c);
+            const target = ["start", "align-end"].includes(edge)
+              ? other.start + api.duration(other)
+              : other.start;
             const desired = target - source,
               distance = Math.abs(delta - desired) * scale;
             const key = o.c.id + ":" + other.id + ":" + edge + ":" + trackDelta;
