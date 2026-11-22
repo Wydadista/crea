@@ -90,3 +90,18 @@ test("deleting a track preserves other clip times, mute states and speed referen
   assert.deepEqual(p.clips, []);
   assert.deepEqual(p.trackHeights, [100]);
 });
+
+test("preview follows audible output after a cut even with a second queued", () => {
+  const context = {
+    currentTime: 102,
+    getOutputTimestamp: () => ({ contextTime: 101 }),
+  };
+  const transport = new AudioTransport(null, context);
+  Object.assign(transport, { running: true, position: 25, anchor: 101.5, end: 120 });
+  assert.equal(transport.time(), 25);
+  context.currentTime = 103;
+  context.getOutputTimestamp = () => ({ contextTime: 102 });
+  assert.equal(transport.time(), 25.5);
+  transport.stop();
+  assert.equal(transport.time(), 25.5);
+});
