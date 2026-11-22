@@ -2139,11 +2139,12 @@ function syncPlayers(force = false) {
     v.volume = 0;
     v.playbackRate = c.speed || 1;
     p.seeker.request(at, playing ? 0.08 : 0.002);
-    if (playing && activeIds.has(c.id) && v.paused && !p.error)
+    const advance = playing && activeIds.has(c.id) && time > transport.position;
+    if (advance && v.paused && !p.error)
       v.play().catch((e) => {
         if (e.name !== "AbortError") toast("Video: " + e.message);
       });
-    if (!playing || !activeIds.has(c.id)) v.pause();
+    if (!advance) v.pause();
   }
   for (const [key, p] of videoPool) {
     if (!used.has(key)) {

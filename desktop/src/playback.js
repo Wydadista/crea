@@ -108,12 +108,14 @@
       );
     }
     time() {
-      return this.running
-        ? Math.min(
-            this.end,
-            this.position + Math.max(0, this.context.currentTime - this.anchor),
-          )
-        : this.position;
+      if (!this.running) return this.position;
+      // currentTime is the rendering clock. The speakers can still be playing
+      // an earlier buffer, especially just after resuming the audio device.
+      const output = this.context.getOutputTimestamp?.();
+      const heard = Number.isFinite(output?.contextTime)
+        ? output.contextTime
+        : this.context.currentTime - (this.context.outputLatency || 0);
+      return Math.min(this.end, this.position + Math.max(0, heard - this.anchor));
     }
     stop() {
       this.generation++;
@@ -138,6 +140,7 @@
       const audio = await Promise.all(
         segments.map((s) => this.buffer(s.c, s.m, s.page)),
       );
+      if (token !== this.generation) return false;
       await ready();
       if (token !== this.generation) return false;
       this.position = position;
@@ -219,8 +222,11 @@
         queued.add(s.c.id + ":" + s.page);
         scheduleOne(s, audio[i]);
       });
+      if (token !== this.generation) return false;
       this.timer = setInterval(() => {
-        for (const s of this.segments(project, this.time())) {
+        // Queue upcoming audio against the rendering clock, ahead of output.
+        const renderPosition = position + Math.max(0, this.context.currentTime - this.anchor);
+        for (const s of this.segments(project, renderPosition)) {
           const key = s.c.id + ":" + s.page;
           if (queued.has(key)) continue;
           queued.add(key);
