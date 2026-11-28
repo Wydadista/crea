@@ -946,67 +946,85 @@
       api.validate(p);
       return p;
     },
+    audioDetachTargets(p, clipId) {
+      const clip = p.clips.find((c) => c.id === clipId);
+      if (!clip || p.media.find((m) => m.id === clip.mediaId)?.kind !== "video")
+        return [];
+      return p.clips
+        .filter(
+          (c) =>
+            c.id === clipId ||
+            (clip.groupId && c.groupId === clip.groupId && c.track === clip.track),
+        )
+        .filter((c) => {
+          const m = p.media.find((m) => m.id === c.mediaId);
+          return m?.kind === "video" && m.hasAudio && !c.audioDetached;
+        })
+        .sort((a, b) => a.start - b.start);
+    },
     detachAudio(input, clipId, makeId) {
       const p = JSON.parse(JSON.stringify(input));
       api.validate(p);
-      const video = p.clips.find((c) => c.id === clipId),
-        media = video && p.media.find((m) => m.id === video.mediaId);
+      const videos = api.audioDetachTargets(p, clipId);
+      if (!videos.length)
+        throw Error("Questa clip non ha audio da separare o è già stata separata.");
+      const sourceIds = new Set(videos.map((c) => c.mediaId));
       if (
-        !video ||
-        media.kind !== "video" ||
-        !media.hasAudio ||
-        video.audioDetached
+        p.clips.length + videos.length > 1000 ||
+        p.media.length + sourceIds.size > 1000
       )
-        throw Error(
-          "Questa clip non ha audio da separare o è già stata separata.",
-        );
-      if (p.clips.length >= 1000 || p.media.length >= 1000)
         throw Error("Limite di elementi del progetto raggiunto");
-      const muted = !!video.muted || !!p.trackMuted?.[video.track];
-      const track = api.insertTrack(p, video.track + 1),
-        id = makeId(),
-        mediaId = makeId();
-      const audioMedia = {
-        ...media,
-        id: mediaId,
-        kind: "audio",
-        name: "Audio · " + media.name,
-      };
-      delete audioMedia.width;
-      delete audioMedia.height;
-      delete audioMedia.fps;
-      delete audioMedia.codec;
-      p.media.push(audioMedia);
-      const audio = {
-        ...JSON.parse(JSON.stringify(video)),
-        id,
-        mediaId,
-        track,
-        muted,
-        sourceInstanceId: id,
-        colorSourceId: api.colorSource(video),
-        detachedFrom: video.id,
-      };
-      for (const key of [
-        "groupId",
-        "linkId",
-        "joinedSegments",
-        "layout",
-        "zoom",
-        "effect",
-        "backgroundBlur",
-        "photoScroll",
-        "annotation",
-        "aspectUnlocked",
-        "speedHomeTrack",
-        "audioDetached",
-      ])
-        delete audio[key];
-      video.muted = true;
-      video.audioDetached = true;
-      p.clips.push(audio);
+      const mutedTrack = !!p.trackMuted?.[videos[0].track];
+      const track = api.insertTrack(p, videos[0].track + 1);
+      const groupId = videos.length > 1 ? makeId() : undefined;
+      const sources = new Map();
+      for (const source of sourceIds) {
+        const media = p.media.find((m) => m.id === source);
+        const id = makeId();
+        sources.set(source, id);
+        const audioMedia = {
+          ...media,
+          id,
+          kind: "audio",
+          name: "Audio · " + media.name,
+        };
+        delete audioMedia.width;
+        delete audioMedia.height;
+        delete audioMedia.fps;
+        delete audioMedia.codec;
+        p.media.push(audioMedia);
+      }
+      const audioIds = [];
+      for (const video of videos) {
+        const id = makeId();
+        const audio = {
+          ...JSON.parse(JSON.stringify(video)),
+          id,
+          mediaId: sources.get(video.mediaId),
+          track,
+          muted: !!video.muted || mutedTrack,
+          sourceInstanceId: groupId ?? id,
+          colorSourceId: api.colorSource(video),
+          detachedFrom: video.id,
+        };
+        for (const key of [
+          "groupId", "linkId", "joinedSegments", "layout", "zoom", "effect",
+          "backgroundBlur", "photoScroll", "annotation", "aspectUnlocked",
+          "speedHomeTrack", "audioDetached",
+        ])
+          delete audio[key];
+        if (groupId) audio.groupId = groupId;
+        video.muted = true;
+        video.audioDetached = true;
+        for (const saved of video.joinedSegments || []) {
+          saved.muted = true;
+          saved.audioDetached = true;
+        }
+        p.clips.push(audio);
+        audioIds.push(id);
+      }
       api.validate(p);
-      return { project: p, audioId: id };
+      return { project: p, audioId: audioIds[0], audioIds };
     },
     projectSize(p) {
       if (p.canvasSize) return { ...p.canvasSize };

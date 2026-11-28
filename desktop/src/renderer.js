@@ -1879,13 +1879,14 @@ function detachSelectedAudio() {
     pause();
     checkpoint();
     project = result.project;
-    selection = new Set([result.audioId]);
-    const audio = first(),
-      m = mediaOf(audio),
-      original = project.media.find((x) => x.path === m.path && x.id !== m.id);
-    if (original && waves.has(original.id))
-      waves.set(m.id, waves.get(original.id));
-    else requestWave(m);
+    selection = new Set(result.audioIds);
+    const audioClips = project.clips.filter((clip) => selection.has(clip.id));
+    for (const id of new Set(audioClips.map((clip) => clip.mediaId))) {
+      const m = project.media.find((item) => item.id === id);
+      const original = project.media.find((item) => item.path === m.path && item.id !== m.id);
+      if (original && waves.has(original.id)) waves.set(id, waves.get(original.id));
+      else requestWave(m);
+    }
     resetPlayers();
     render();
   } catch (error) {
@@ -2022,12 +2023,8 @@ function showContext(x, y) {
   const c = first(),
     m = c && mediaOf(c);
   if (c) $("activeTrack").value = c.track;
-  menu.querySelector('[data-action="detach-audio"]').disabled = !(
-    c &&
-    m.kind === "video" &&
-    m.hasAudio &&
-    !c.audioDetached
-  );
+  menu.querySelector('[data-action="detach-audio"]').disabled =
+    !c || !Timeline.audioDetachTargets(project, c.id).length;
   const mute = menu.querySelector('[data-action="mute"]');
   mute.disabled = !(c && m.hasAudio && !c.audioDetached);
   mute.textContent = c?.muted
@@ -3199,7 +3196,7 @@ async function stopRecording() {
   if (!recorder || recorder.state === "inactive" || stoppingCapture) return;
   stoppingCapture = true;
   try {
-    if (flushVideoFrame && recorder.state === "recording") {
+    if (!discardCurrent && flushVideoFrame && recorder.state === "recording") {
       try {
         await flushVideoFrame();
       } catch (error) {
@@ -3224,8 +3221,14 @@ let recorder = null,
   audioContext = null,
   finishing = false,
   recordTimer,
+  captureMonitor,
   startTime;
 function stopCapture() {
+  captureMonitor?.close();
+  captureMonitor = null;
+  $("recordCapturePreview").hidden = true;
+  $("recordCapturePreview").removeAttribute("src");
+  $("recordVideoWarning").hidden = true;
   for (const s of captureStreams) s.getTracks().forEach((t) => t.stop());
   captureStreams = [];
   audioContext?.close();
@@ -3694,6 +3697,15 @@ $("startRecording").onclick = safe(async () => {
     pausedMs = 0;
     $("recordDialog").close();
     $("recordingBar").hidden = false;
+    let videoPreview;
+    if (videoTracks[0]) {
+      captureMonitor = monitorCaptureVideo(videoTracks[0], (image) => {
+        videoPreview = image;
+        const preview = $("recordCapturePreview");
+        preview.src = image;
+        preview.hidden = !$("recordCaptureFallback").hidden;
+      }, $("recordCaptureFallback"));
+    }
     $("recordingTime").textContent =
       "● " + settings.format.toUpperCase() + " · " + settings.fps + " FPS";
     const meter = new MicMeter.Envelope(),
@@ -3709,8 +3721,10 @@ $("startRecording").onclick = safe(async () => {
         if (!paused) micAnalysers[i]?.getFloatTimeDomainData(buffer);
       });
       const now = performance.now(),
+        videoStalled = captureMonitor?.stalled(now, paused) ?? false,
         state = { ...meter.sample(samples, now), micActive: !!micAnalyser },
         label = fmt(elapsedRecording());
+      $("recordVideoWarning").hidden = !videoStalled;
       $("recordingTime").textContent = (paused ? "Ⅱ PAUSA · " : "● ") + label;
       $("recordingBar").classList.toggle("paused", paused);
       $("pauseRecording").textContent = paused ? "Riprendi" : "Pausa";
@@ -3725,6 +3739,8 @@ $("startRecording").onclick = safe(async () => {
       if (!toolbarBusy && now - lastToolbar >= 32) {
         lastToolbar = now;
         toolbarBusy = true;
+        const previewUpdate = videoPreview;
+        videoPreview = undefined;
         studio
           .recordingToolbar({
             active: true,
@@ -3732,6 +3748,8 @@ $("startRecording").onclick = safe(async () => {
             countdown: 0,
             paused,
             time: label,
+            videoStalled,
+            ...(previewUpdate ? { videoPreview: previewUpdate } : {}),
             ...state,
           })
           .catch((e) => toast(e.message))

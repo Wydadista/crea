@@ -390,8 +390,13 @@ ipcMain.handle("recording-toolbar", async (_e, state) => {
     if (!recordingToolbar) return;
     state = { active: false, finishing: true, time: "00:00" };
   }
+  if (!state.active) {
+    recorderWindowState.videoPreview = null;
+    recorderWindowState.videoStalled = false;
+  }
   recorderWindowState = { ...recorderWindowState, ...state };
-  if (!recordingToolbar) {
+  const opening = !recordingToolbar;
+  if (opening) {
     const area = screen.getPrimaryDisplay().workArea;
     recordingToolbar = new BrowserWindow({
       width: 720,
@@ -443,7 +448,11 @@ ipcMain.handle("recording-toolbar", async (_e, state) => {
   }
   if (recordingToolbar && !recordingToolbar.isDestroyed()) {
     updateRecorderPresentation(recorderWindowState);
-    recordingToolbar.webContents.send("recording-state", recorderWindowState);
+    const { videoPreview, ...status } = recorderWindowState;
+    recordingToolbar.webContents.send(
+      "recording-state",
+      opening || state.videoPreview ? { ...status, videoPreview } : status,
+    );
   }
 });
 ipcMain.on("recording-control", (event, action) => {
@@ -466,7 +475,7 @@ ipcMain.on("recording-control", (event, action) => {
       "name",
     ].includes(typeof action === "string" ? action : action?.type)
   ) {
-    if (action === "settings") {
+    if (action === "settings" || action === "discard") {
       win?.show();
       win?.focus();
     }

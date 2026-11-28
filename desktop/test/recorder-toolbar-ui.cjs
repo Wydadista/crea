@@ -107,7 +107,7 @@ const { _electron } = require("playwright"),
     assert.equal(await toolbar.locator("#settings").isVisible(), false);
     assert.equal(
       await toolbar.locator("#discard").getAttribute("title"),
-      "Scarta e ricomincia",
+      "Scarta registrazione",
     );
     assert.ok(
       await toolbar.evaluate(() => document.body.scrollWidth <= innerWidth),
@@ -133,7 +133,7 @@ const { _electron } = require("playwright"),
         .find((w) => w.webContents.getURL().includes("toolbar.html"))
         .restore(),
     );
-    await toolbar.locator("#discard").click();
+    await toolbar.locator("#restart").click();
     await page
       .waitForFunction(() => recordingCountdown)
       .catch(async (e) => {

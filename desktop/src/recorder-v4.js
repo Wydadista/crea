@@ -6,6 +6,7 @@ let discardCurrent = false,
   recorderStarting = false,
   closeRecorderAfter = false,
   restartRecorderAfter = false;
+let captureAttempt = 0;
 let idleStream = null,
   idleContext = null,
   idleMeterTimer = null,
@@ -110,6 +111,7 @@ const startImmediately = $("startRecording").onclick;
 $("startRecording").onclick = safe(async () => {
   if (recorder || finishing || recordingCountdown || recorderStarting) return;
   recorderOpen = true;
+  captureAttempt++;
   recordingCountdown = true;
   countdownCancel = false;
   discardCurrent = false;
@@ -142,6 +144,7 @@ $("startRecording").onclick = safe(async () => {
   }
 });
 async function discardCapture() {
+  overdub = null;
   if (recordingCountdown) {
     countdownCancel = true;
     return;
@@ -152,11 +155,33 @@ async function discardCapture() {
   }
   if (recorder && !finishing) {
     discardCurrent = true;
-    overdub = null;
     await stopRecording();
   }
 }
-$("discardRecording").onclick = safe(discardCapture);
+let confirmingDiscard = false;
+async function askDiscardCapture() {
+  if (
+    confirmingDiscard ||
+    finishing ||
+    (!recorder && !recordingCountdown && !recorderStarting)
+  ) return;
+  confirmingDiscard = true;
+  const attempt = captureAttempt;
+  try {
+    const choice = await showAppDialog({
+      title: "Scartare la registrazione?",
+      message: "La registrazione non verrà salvata nella libreria.",
+      buttons: ["Scarta registrazione", "Continua"],
+      defaultId: 1,
+      cancelId: 1,
+    });
+    if (choice === 0 && captureAttempt === attempt && !finishing)
+      await discardCapture();
+  } finally {
+    confirmingDiscard = false;
+  }
+}
+$("discardRecording").onclick = safe(askDiscardCapture);
 studio.onRecordingControl((action) =>
   safe(async () => {
     const type = typeof action === "string" ? action : action.type;
@@ -189,7 +214,7 @@ studio.onRecordingControl((action) =>
       return;
     }
     if (type === "discard") {
-      await discardCapture();
+      await askDiscardCapture();
       return;
     }
     if (type === "restart") {

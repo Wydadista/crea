@@ -118,3 +118,51 @@ test("stereo meter does not under-read a single active channel or cancel opposit
   assert.equal(new Meter.Envelope().sample([a, silent], 0).rmsDb, mono.rmsDb);
   assert.equal(new Meter.Envelope().sample([a, inverted], 0).rmsDb, mono.rmsDb);
 });
+
+test("detaching from the middle of joined cuts produces one synchronized audio group", () => {
+  const p = T.empty();
+  T.addTrack(p);
+  p.media.push({
+    id: "media", name: "Titoli", kind: "video", path: "/titoli.mp4",
+    duration: 12, hasAudio: true,
+  });
+  for (const [id, start, source] of [["a", 0, 0], ["b", 1, 4], ["c", 2, 9]]) {
+    p.clips.push({
+      id, start, in: source, out: source + 1, speed: 1, track: 0,
+      mediaId: "media", groupId: "titles", volume: id === "b" ? 0.5 : 1,
+    });
+  }
+  p.clips.push({
+    ...p.clips[0], id: "unrelated", groupId: undefined, track: 1,
+  });
+  let uid = 0;
+  const result = T.detachAudio(p, "b", () => "new-" + ++uid);
+  const q = result.project;
+  const detached = result.audioIds.map((id) => q.clips.find((clip) => clip.id === id));
+  assert.equal(detached.length, 3);
+  assert.ok(detached[0].groupId);
+  assert.equal(new Set(detached.map((c) => c.groupId)).size, 1);
+  assert.equal(new Set(detached.map((c) => c.mediaId)).size, 1);
+  assert.deepEqual(detached.map((c) => c.detachedFrom), ["a", "b", "c"]);
+  for (const [i, audio] of detached.entries()) {
+    assert.equal(audio.track, 1);
+    for (const key of ["start", "in", "out", "speed", "volume"])
+      assert.equal(audio[key], p.clips[i][key]);
+    assert.ok(q.clips[i].muted && q.clips[i].audioDetached);
+    assert.equal(p.clips[i].muted, undefined);
+  }
+  assert.equal(q.clips.find((c) => c.id === "unrelated").track, 2);
+  assert.equal(T.audioDetachTargets(q, "b").length, 0);
+});
+
+test("capture warning clears on the next frame and allows time to resume from pause", () => {
+  const { captureActivity } = require("../src/capture-preview");
+  const activity = captureActivity(100, 3000);
+  assert.equal(activity.stalled(3099, false), false);
+  assert.equal(activity.stalled(3100, false), true);
+  activity.frame(3200);
+  assert.equal(activity.stalled(4000, false), false);
+  assert.equal(activity.stalled(9000, true), false);
+  assert.equal(activity.stalled(10000, false), false);
+  assert.equal(activity.stalled(13000, false), true);
+});

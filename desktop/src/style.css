@@ -812,6 +812,19 @@ progress {
   align-items: center;
   gap: 10px;
 }
+#recordCapturePreview,
+#recordCaptureFallback {
+  width: 96px;
+  height: 54px;
+  object-fit: contain;
+  background: #101010;
+  border-radius: 4px;
+}
+#recordVideoWarning {
+  width: 130px;
+  font-size: 11px;
+  color: #ffd36e;
+}
 #recordingBar button {
   background: #d25b59;
   color: white;

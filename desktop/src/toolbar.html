@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; style-src 'self' 'unsafe-inline'"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:"
     />
     <title>AKhbar studio · Registratore</title>
     <style>
@@ -72,8 +72,21 @@
         background: #b73340;
       }
       #discard {
-        margin-left: 20px;
         color: #ffb6ae;
+      }
+      #capture-status {
+        text-align: center;
+      }
+      #video-warning {
+        color: #ffd36e;
+        font-size: 11px;
+      }
+      #capture-preview {
+        width: 56px;
+        height: 36px;
+        object-fit: contain;
+        background: #171717;
+        border-radius: 3px;
       }
       #state {
         font: 21px monospace;
@@ -118,51 +131,48 @@
         margin-left: auto;
         gap: 1px;
       }
-      body:not(.compact) #state,
+      body:not(.compact) #capture-status,
       body:not(.compact) #pause,
       body:not(.compact) #stop,
+      body:not(.compact) #restart,
       body:not(.compact) #discard {
         display: none;
       }
       body.compact {
         height: 64px;
-        padding: 10px 14px;
-        gap: 10px;
+        padding: 10px 12px;
+        gap: 6px;
       }
       .compact label,
       .compact #start,
       .compact #settings {
         display: none;
       }
-      .compact #state {
+      .compact #capture-status {
         order: 0;
-        width: 105px;
-        font-size: 22px;
+        width: 78px;
+        flex-shrink: 0;
+      }
+      .compact #state {
+        display: block;
+        width: auto;
+        font-size: 19px;
       }
       .compact .meter {
         order: 1;
-        width: 75px;
+        width: 54px;
       }
-      .compact #discard {
-        order: 2;
-        margin-left: 8px;
-        font-size: 23px;
-      }
-      .compact #pause {
-        order: 3;
-        font-size: 20px;
-      }
-      .compact #stop {
-        order: 4;
-      }
+      .compact #capture-preview { order: 2; }
+      .compact #restart { order: 3; font-size: 20px; }
+      .compact #discard { order: 4; width: 49px; }
+      .compact #pause { order: 5; font-size: 17px; }
+      .compact #stop { order: 6; width: 39px; }
       .compact > button {
-        width: 44px;
+        width: 34px;
         height: 42px;
         padding: 4px;
       }
-      .compact #window-controls {
-        order: 5;
-      }
+      .compact #window-controls { order: 7; }
     </style>
   </head>
   <body>
@@ -175,11 +185,17 @@
     >
       <span id="level"></span><span id="peak"></span>
     </div>
-    <span id="state">00:00</span><button id="start">Inizia registrazione</button
+    <div id="capture-status">
+      <span id="state">00:00</span>
+      <span id="video-warning" role="status" hidden title="Scorri o muovi la finestra per verificare la cattura">Video fermo</span>
+    </div>
+    <img id="capture-preview" alt="Anteprima della cattura" hidden />
+    <button id="start">Inizia registrazione</button
     ><button id="pause" title="Pausa" aria-label="Pausa" disabled>⏸</button
-    ><button id="stop" disabled>Stop</button
+    ><button id="stop" title="Ferma e salva" aria-label="Ferma e salva" disabled>Stop</button
     ><button id="settings">Impostazioni</button
-    ><button id="discard" disabled>Scarta</button>
+    ><button id="restart" title="Scarta e ricomincia" aria-label="Scarta e ricomincia" disabled>↻</button
+    ><button id="discard" title="Scarta registrazione" aria-label="Scarta registrazione" disabled>Scarta</button>
     <div id="window-controls">
       <button id="minimize" class="window-button" aria-label="Riduci in icona">
         −</button

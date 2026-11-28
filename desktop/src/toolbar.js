@@ -1,7 +1,5 @@
 const $ = (id) => document.getElementById(id);
-let lastState = {};
 recordingControls.onState((s) => {
-  lastState = s;
   const busy = s.active || s.countdown || s.finishing;
   document.body.classList.toggle("compact", !!busy);
   $("state").textContent = s.countdown
@@ -17,10 +15,13 @@ recordingControls.onState((s) => {
   $("pause").setAttribute("aria-label", $("pause").title);
   $("pause").disabled = !s.active || s.finishing;
   $("stop").disabled = !s.active && !s.countdown;
-  $("discard").disabled = (!s.active && !s.countdown) || s.finishing;
-  $("discard").title = busy ? "Scarta e ricomincia" : "Scarta registrazione";
-  $("discard").setAttribute("aria-label", $("discard").title);
-  $("discard").textContent = busy ? "↻" : "Scarta";
+  const canDiscard = (s.active || s.countdown) && !s.finishing;
+  $("discard").disabled = $("restart").disabled = !canDiscard;
+  $("video-warning").hidden = !s.active || !!s.paused || !s.videoStalled;
+  const preview = $("capture-preview");
+  if (!s.active) preview.removeAttribute("src");
+  else if (s.videoPreview) preview.src = s.videoPreview;
+  preview.hidden = !preview.hasAttribute("src");
   $("start").disabled = !!busy;
   $("settings").disabled = !!busy;
   $("level").style.transform = `scaleX(${s.paused ? 0 : s.level || 0})`;
@@ -36,12 +37,9 @@ for (const [id, action] of [
   ["pause", "pause"],
   ["stop", "stop"],
   ["settings", "settings"],
+  ["discard", "discard"],
+  ["restart", "restart"],
 ])
   $(id).onclick = () => recordingControls.control(action);
-$("discard").onclick = () =>
-  recordingControls.control(
-    lastState.active || lastState.countdown ? "restart" : "discard",
-  );
-
 $("minimize").onclick = () => recordingControls.control("minimize");
 $("close").onclick = () => recordingControls.control("close-window");

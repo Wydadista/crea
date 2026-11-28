@@ -1317,6 +1317,11 @@
     </div>
     <div id="recordingBar" hidden>
       <i></i><span id="recordingTime"></span>
+      <img id="recordCapturePreview" alt="Anteprima della cattura" hidden />
+      <video id="recordCaptureFallback" muted playsinline hidden></video>
+      <span id="recordVideoWarning" role="status" hidden>
+        Video fermo. Scorri o muovi la finestra per verificare.
+      </span>
       <div class="mic-meter" aria-label="Livello microfono da −60 a 0 dBFS">
         <div class="mic-meter-track">
           <span id="recordLevel" class="mic-meter-fill"></span
@@ -1348,6 +1353,7 @@
     <script src="preview.js"></script>
     <script src="recording-policy.js"></script>
     <script src="capture-processor.js"></script>
+    <script src="capture-preview.js"></script>
     <script src="meter.js"></script>
     <script src="preview-preparation.js"></script>
     <script src="renderer.js"></script>
