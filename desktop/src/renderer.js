@@ -1362,6 +1362,7 @@ $("timeline").addEventListener("pointerdown", (e) => {
 
 $("ruler").onpointerdown = (e) => {
   if (e.button !== 0) return;
+  e.preventDefault();
   pause();
   if (e.shiftKey) {
     const begin = Math.max(

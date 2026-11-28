@@ -2381,7 +2381,7 @@ header .project-name {
 /* Keep a draggable centre even when a short segment is narrower than both trim handles. */
 .clip .handle,
 .clip.compact-track .handle {
-  width: min(10px, 30%);
+  width: min(14px, 30%);
   z-index: 12;
   touch-action: none;
   user-select: none;
