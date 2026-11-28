@@ -2,6 +2,9 @@
 const $ = (id) => document.getElementById(id),
   uid = () => crypto.randomUUID(),
   clone = (x) => JSON.parse(JSON.stringify(x));
+studio.appVersion().then((version) => {
+  $("appVersion").textContent = `DESKTOP · ${version}`;
+}).catch((error) => console.error("Versione applicazione:", error));
 // One accessible, themed confirmation at a time. Escape always cancels safely.
 let appDialogQueue = Promise.resolve();
 function showAppDialog(options) {

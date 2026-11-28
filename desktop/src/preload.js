@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld("studio", {
   sources: () => ipcRenderer.invoke("sources"),
   chooseSource: (source) => ipcRenderer.invoke("choose-source", source),
   platform: () => ipcRenderer.invoke("platform"),
+  appVersion: () => ipcRenderer.invoke("app-version"),
   beginRecording: (settings) => ipcRenderer.invoke("recording-begin", settings),
   waveform: (file, channels) => ipcRenderer.invoke("waveform", file, channels),
   fonts: () => ipcRenderer.invoke("fonts"),

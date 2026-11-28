@@ -285,6 +285,7 @@ ipcMain.handle("choose-source", (_e, value) => {
   chosenSource = value;
 });
 ipcMain.handle("platform", () => process.platform);
+ipcMain.handle("app-version", () => app.getVersion());
 let recordingFile = null;
 ipcMain.handle("recording-begin", async (_e, settings) => {
   encoding(settings);
