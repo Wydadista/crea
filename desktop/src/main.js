@@ -915,6 +915,9 @@ ipcMain.handle("match-voice-volume", (_e, target, references) =>
     target, references, binaries.ffmpeg, previewAudioController.signal,
   ),
 );
+ipcMain.handle("match-voice-selection", (_e, jobs) =>
+  require("./audio").matchVoiceSelection(jobs, binaries.ffmpeg, previewAudioController.signal),
+);
 ipcMain.handle("audio-preview", (_e, c, m) => previewAudio(c, m));
 ipcMain.handle("audio-data", async (_e, c, m, page = 0) => {
   if (!Number.isInteger(page) || page < 0 || page > 201600)

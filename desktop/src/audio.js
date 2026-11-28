@@ -81,13 +81,12 @@ function rememberLevels(file, stat, levels, channels) {
     cache.set(key, Promise.resolve(channels === 1 ? [levels[0], 0] : levels));
 }
 async function measureLoudness(clip, media, ffmpeg, from, to, signal) {
-  const processing = await audioFilters(clip, media, ffmpeg);
   const measured = { ...clip, speed: 1 };
   const filters = [
     `atrim=duration=${to - from}`,
     "asetpts=PTS-STARTPTS",
-    processing,
     volumeFilter(measured, from),
+    media.audioChannels === 1 && "pan=stereo|c0=c0|c1=c0",
     "aformat=channel_layouts=stereo",
     "ebur128=framelog=verbose",
   ].filter(Boolean);
@@ -101,10 +100,8 @@ async function measureLoudness(clip, media, ffmpeg, from, to, signal) {
 }
 
 async function voiceMatchGain(target, references, ffmpeg, signal) {
-  const measure = async ({ clip, media, from, to }) => {
-    const prepared = await require("./deepfilter").denoisedMedia(clip, media, ffmpeg, signal);
-    return measureLoudness(clip, prepared, ffmpeg, from, to, signal);
-  };
+  const measure = ({ clip, media, from, to }) =>
+    measureLoudness(clip, media, ffmpeg, from, to, signal);
   const [voice, ...neighbors] = await Promise.all([target, ...references].map(measure));
   const levels = neighbors.filter((level) => level !== null);
   if (voice === null || !levels.length)
@@ -113,4 +110,31 @@ async function voiceMatchGain(target, references, ffmpeg, signal) {
   const db = reference - voice;
   return db < -1 ? db : 0;
 }
-module.exports = { audioFilters, channelLevels, rememberLevels, volumeFilter, voiceMatchGain };
+// Compare against the original measurements so one change cannot trigger another.
+async function matchVoiceSelection(jobs, ffmpeg, signal) {
+  const samples = new Map();
+  for (const { target, references } of jobs)
+    for (const sample of [target, ...references])
+      samples.set(sample.clip.id, sample);
+  const levels = new Map();
+  const queue = [...samples.values()];
+  let cursor = 0;
+  await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => {
+    while (cursor < queue.length) {
+      const { clip, media, from, to } = queue[cursor++];
+      signal?.throwIfAborted();
+      levels.set(clip.id, await measureLoudness(clip, media, ffmpeg, from, to, signal));
+    }
+  }));
+  return jobs.flatMap(({ target, references }) => {
+    const voice = levels.get(target.clip.id);
+    const neighbors = references.map(({ clip }) => levels.get(clip.id));
+    if (voice === null || neighbors.length < 2 || neighbors.includes(null)) return [];
+    const quiet = Math.min(...neighbors);
+    const loud = Math.max(...neighbors);
+    // A change in the average level between two sections is not an isolated peak.
+    if (loud - quiet > 4 || voice - loud < 3) return [];
+    return [{ id: target.clip.id, db: (quiet + loud) / 2 - voice }];
+  });
+}
+module.exports = { audioFilters, channelLevels, rememberLevels, volumeFilter, voiceMatchGain, matchVoiceSelection };

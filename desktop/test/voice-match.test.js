@@ -6,7 +6,7 @@ const path = require("node:path");
 const run = require("node:util").promisify(require("node:child_process").execFile);
 const ffmpeg = require("ffmpeg-static");
 const ffprobe = require("ffprobe-static").path;
-const { voiceMatchGain } = require("../src/audio");
+const { voiceMatchGain, matchVoiceSelection } = require("../src/audio");
 const { renderProject } = require("../src/render");
 const T = require("../src/model");
 
@@ -37,6 +37,21 @@ test("voice matching lowers the louder replacement without changing neighboring 
     assert.ok(Math.abs(db + 12.04) < 0.2, `measured ${db} dB`);
     assert.equal(await voiceMatchGain(ranges[0], [ranges[1]], ffmpeg), 0);
     assert.equal(await voiceMatchGain(ranges[0], [ranges[2]], ffmpeg), 0);
+    const rangesWithEffects = ranges.map((item) => ({
+      ...item, clip: { ...item.clip, voice: { noise: 1, level: 0 } },
+    }));
+    const [normal, loud, other] = rangesWithEffects;
+    const jobs = [
+      { target: normal, references: [loud, other] },
+      { target: loud, references: [normal, other] },
+      { target: other, references: [normal, loud] },
+    ];
+    assert.deepEqual(await matchVoiceSelection(jobs, ffmpeg), [{ id: "c1", db }]);
+    assert.deepEqual(await matchVoiceSelection([
+      { target: loud, references: [normal, loud] },
+      { target: normal, references: [loud, loud] },
+      { target: other, references: [normal] },
+    ], ffmpeg), []);
     const settings = { height: "original", fps: 10, quality: 80 };
     const before = path.join(dir, "before.mp4"), after = path.join(dir, "after.mp4");
     await renderProject(p, before, settings, { ffmpeg, ffprobe });

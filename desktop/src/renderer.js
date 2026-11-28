@@ -2023,50 +2023,78 @@ function audibleVoiceClip(c) {
     !project.trackMuted?.[c.track] && Timeline.hasVolume(c);
 }
 let matchingVoice = false;
-async function matchVoiceVolume(c) {
-  if (matchingVoice || !c || !audibleVoiceClip(c)) return;
+function voiceNeighbors(c, candidates) {
   const end = c.start + Timeline.duration(c);
-  const candidates = project.clips.filter((item) => item.id !== c.id && audibleVoiceClip(item));
-  const reference = (before) => {
+  return [true, false].map((before) => {
     const distance = (item) => before
       ? c.start - (item.start + Timeline.duration(item))
       : item.start - end;
-    const nearby = candidates.filter((item) => distance(item) >= -1e-8 && distance(item) <= 8);
-    nearby.sort((a, b) => distance(a) - distance(b) ||
-      Number(b.track === c.track) - Number(a.track === c.track));
-    const clip = nearby[0];
-    if (!clip) return null;
+    return candidates
+      .filter((item) => item.id !== c.id && distance(item) >= -1e-8 && distance(item) <= 8)
+      .sort((a, b) => distance(a) - distance(b) ||
+        Number(b.track === c.track) - Number(a.track === c.track))
+      .slice(0, 2);
+  });
+}
+function voiceSample(clip, from, to) {
+  return { clip, media: mediaOf(clip), from, to };
+}
+function centeredVoiceSample(clip) {
+  const duration = Math.min(clip.out - clip.in, 5);
+  const from = (clip.in + clip.out - duration) / 2;
+  return voiceSample(clip, from, from + duration);
+}
+async function matchVoiceVolumes(targets) {
+  if (matchingVoice) return;
+  const candidates = project.clips.filter(audibleVoiceClip);
+  const ids = new Set(targets.map((c) => c.id));
+  const chosen = candidates.filter((c) => ids.has(c.id));
+  if (!chosen.length) return toast("Seleziona le clip con la voce da uniformare.");
+  const batch = chosen.length > 1;
+  const jobs = chosen.map((c) => {
+    const [earlier, later] = voiceNeighbors(c, candidates);
+    const previous = earlier[0], next = later[0];
+    const nearby = previous && next ? [previous, next] : [...earlier, ...later];
     return {
-      clip,
-      media: mediaOf(clip),
-      from: before ? Math.max(clip.in, clip.out - 5) : clip.in,
-      to: before ? clip.out : Math.min(clip.out, clip.in + 5),
+      target: batch ? centeredVoiceSample(c) : voiceSample(c, c.in, c.out),
+      references: batch
+        ? nearby.map(centeredVoiceSample)
+        : [
+            previous && voiceSample(previous, Math.max(previous.in, previous.out - 5), previous.out),
+            next && voiceSample(next, next.in, Math.min(next.out, next.in + 5)),
+          ].filter(Boolean),
     };
-  };
-  const references = [reference(true), reference(false)].filter(Boolean);
-  if (!references.length) return toast("Nessuna clip audio vicina da usare come riferimento.");
+  }).filter(({ references }) => references.length >= (batch ? 2 : 1));
+  if (!jobs.length) return toast("Non ci sono abbastanza clip vicine per confrontare il volume.");
   const before = JSON.stringify(project);
   matchingVoice = true;
+  $("matchVoiceTool").disabled = true;
   toast("Confronto del volume con la voce vicina…");
   try {
-    const db = await studio.matchVoiceVolume(
-      { clip: c, media: mediaOf(c), from: c.in, to: c.out },
-      references,
-    );
-    if (JSON.stringify(project) !== before || !project.clips.includes(c))
+    const { target, references } = jobs[0];
+    const changes = batch
+      ? await studio.matchVoiceSelection(jobs)
+      : [{ id: target.clip.id, db: await studio.matchVoiceVolume(target, references) }];
+    if (JSON.stringify(project) !== before || !project.clips.includes(target.clip))
       return toast("Montaggio modificato durante l’analisi. Riprova.");
-    if (!db) return toast("Il volume della frase non supera quello di riferimento.");
-    const gain = 10 ** (db / 20);
+    const reductions = new Map(changes.filter(({ db }) => db < 0).map(({ id, db }) => [id, db]));
+    if (!reductions.size) return toast("Non ho trovato clip con un volume più alto delle voci vicine.");
     pause();
     checkpoint();
-    c.volume *= gain;
-    for (const point of c.volumePoints || []) point.value *= gain;
+    for (const c of chosen) {
+      if (!reductions.has(c.id)) continue;
+      const gain = 10 ** (reductions.get(c.id) / 20);
+      c.volume *= gain;
+      for (const point of c.volumePoints || []) point.value *= gain;
+    }
     changed();
-    toast(`Volume della frase ridotto di ${(-db).toFixed(1).replace(".", ",")} dB.`);
+    toast(reductions.size === 1 ? "Volume ridotto su una sola clip." : `Volume ridotto su ${reductions.size} clip.`);
   } finally {
     matchingVoice = false;
+    $("matchVoiceTool").disabled = false;
   }
 }
+$("matchVoiceTool").onclick = safe(() => matchVoiceVolumes(selected()));
 function showContext(x, y) {
   $("trackContextMenu").hidden = true;
   const menu = $("contextMenu");
@@ -2114,7 +2142,7 @@ for (const button of $("contextMenu").querySelectorAll("button"))
     }
     if (a === "speed") changeSpeed(null);
     if (a === "detach-audio") detachSelectedAudio();
-    if (a === "match-voice-volume") safe(() => matchVoiceVolume(first()))();
+    if (a === "match-voice-volume") safe(() => matchVoiceVolumes([first()].filter(Boolean)))();
     if (a === "mute") {
       const muted = !first()?.muted;
       edit((c) => {
