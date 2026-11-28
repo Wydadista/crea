@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld("studio", {
   projectFile: () => ipcRenderer.invoke("project-file"),
   onProjectFile: (fn) => ipcRenderer.on("project-file", () => fn()),
   encoders: () => ipcRenderer.invoke("encoders"),
+  matchVoiceVolume: (target, references) =>
+    ipcRenderer.invoke("match-voice-volume", target, references),
   audioData: (c, m, page) => ipcRenderer.invoke("audio-data", c, m, page),
   audioPreview: (c, m) => ipcRenderer.invoke("audio-preview", c, m),
   importMedia: () => ipcRenderer.invoke("import"),

@@ -80,4 +80,37 @@ function rememberLevels(file, stat, levels, channels) {
   if (!cache.has(key))
     cache.set(key, Promise.resolve(channels === 1 ? [levels[0], 0] : levels));
 }
-module.exports = { audioFilters, channelLevels, rememberLevels, volumeFilter };
+async function measureLoudness(clip, media, ffmpeg, from, to, signal) {
+  const processing = await audioFilters(clip, media, ffmpeg);
+  const measured = { ...clip, speed: 1 };
+  const filters = [
+    `atrim=duration=${to - from}`,
+    "asetpts=PTS-STARTPTS",
+    processing,
+    volumeFilter(measured, from),
+    "aformat=channel_layouts=stereo",
+    "ebur128=framelog=verbose",
+  ].filter(Boolean);
+  const { stderr } = await run(ffmpeg, [
+    "-hide_banner", "-nostdin", "-ss", String(from), "-i", media.path,
+    "-map", "0:a:0", "-af", filters.join(","), "-f", "null", "-",
+  ], { windowsHide: true, signal });
+  const match = stderr.match(/Integrated loudness:\s+I:\s+([-\d.]+) LUFS/);
+  const level = Number(match?.[1]);
+  return Number.isFinite(level) && level > -69.9 ? level : null;
+}
+
+async function voiceMatchGain(target, references, ffmpeg, signal) {
+  const measure = async ({ clip, media, from, to }) => {
+    const prepared = await require("./deepfilter").denoisedMedia(clip, media, ffmpeg, signal);
+    return measureLoudness(clip, prepared, ffmpeg, from, to, signal);
+  };
+  const [voice, ...neighbors] = await Promise.all([target, ...references].map(measure));
+  const levels = neighbors.filter((level) => level !== null);
+  if (voice === null || !levels.length)
+    throw Error("Voce insufficiente per confrontare il volume.");
+  const reference = levels.reduce((sum, level) => sum + level, 0) / levels.length;
+  const db = reference - voice;
+  return db < -1 ? db : 0;
+}
+module.exports = { audioFilters, channelLevels, rememberLevels, volumeFilter, voiceMatchGain };

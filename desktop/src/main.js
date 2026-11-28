@@ -910,6 +910,11 @@ async function previewAudio(clip, media, page = 0) {
   notify({ percent: 100, phase: "Audio elaborato pronto" });
   return result;
 }
+ipcMain.handle("match-voice-volume", (_e, target, references) =>
+  require("./audio").voiceMatchGain(
+    target, references, binaries.ffmpeg, previewAudioController.signal,
+  ),
+);
 ipcMain.handle("audio-preview", (_e, c, m) => previewAudio(c, m));
 ipcMain.handle("audio-data", async (_e, c, m, page = 0) => {
   if (!Number.isInteger(page) || page < 0 || page > 201600)

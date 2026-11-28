@@ -2017,6 +2017,56 @@ window.addEventListener("pointerdown", (e) => {
   if (!$("trackContextMenu").contains(e.target))
     $("trackContextMenu").hidden = true;
 });
+function audibleVoiceClip(c) {
+  const m = mediaOf(c);
+  return m?.hasAudio && !c.stingerId && !c.muted && !c.audioDetached &&
+    !project.trackMuted?.[c.track] && Timeline.hasVolume(c);
+}
+let matchingVoice = false;
+async function matchVoiceVolume(c) {
+  if (matchingVoice || !c || !audibleVoiceClip(c)) return;
+  const end = c.start + Timeline.duration(c);
+  const candidates = project.clips.filter((item) => item.id !== c.id && audibleVoiceClip(item));
+  const reference = (before) => {
+    const distance = (item) => before
+      ? c.start - (item.start + Timeline.duration(item))
+      : item.start - end;
+    const nearby = candidates.filter((item) => distance(item) >= -1e-8 && distance(item) <= 8);
+    nearby.sort((a, b) => distance(a) - distance(b) ||
+      Number(b.track === c.track) - Number(a.track === c.track));
+    const clip = nearby[0];
+    if (!clip) return null;
+    return {
+      clip,
+      media: mediaOf(clip),
+      from: before ? Math.max(clip.in, clip.out - 5) : clip.in,
+      to: before ? clip.out : Math.min(clip.out, clip.in + 5),
+    };
+  };
+  const references = [reference(true), reference(false)].filter(Boolean);
+  if (!references.length) return toast("Nessuna clip audio vicina da usare come riferimento.");
+  const before = JSON.stringify(project);
+  matchingVoice = true;
+  toast("Confronto del volume con la voce vicina…");
+  try {
+    const db = await studio.matchVoiceVolume(
+      { clip: c, media: mediaOf(c), from: c.in, to: c.out },
+      references,
+    );
+    if (JSON.stringify(project) !== before || !project.clips.includes(c))
+      return toast("Montaggio modificato durante l’analisi. Riprova.");
+    if (!db) return toast("Il volume della frase non supera quello di riferimento.");
+    const gain = 10 ** (db / 20);
+    pause();
+    checkpoint();
+    c.volume *= gain;
+    for (const point of c.volumePoints || []) point.value *= gain;
+    changed();
+    toast(`Volume della frase ridotto di ${(-db).toFixed(1).replace(".", ",")} dB.`);
+  } finally {
+    matchingVoice = false;
+  }
+}
 function showContext(x, y) {
   $("trackContextMenu").hidden = true;
   const menu = $("contextMenu");
@@ -2025,6 +2075,8 @@ function showContext(x, y) {
   if (c) $("activeTrack").value = c.track;
   menu.querySelector('[data-action="detach-audio"]').disabled =
     !c || !Timeline.audioDetachTargets(project, c.id).length;
+  menu.querySelector('[data-action="match-voice-volume"]').disabled =
+    matchingVoice || !c || !audibleVoiceClip(c);
   const mute = menu.querySelector('[data-action="mute"]');
   mute.disabled = !(c && m.hasAudio && !c.audioDetached);
   mute.textContent = c?.muted
@@ -2062,6 +2114,7 @@ for (const button of $("contextMenu").querySelectorAll("button"))
     }
     if (a === "speed") changeSpeed(null);
     if (a === "detach-audio") detachSelectedAudio();
+    if (a === "match-voice-volume") safe(() => matchVoiceVolume(first()))();
     if (a === "mute") {
       const muted = !first()?.muted;
       edit((c) => {
