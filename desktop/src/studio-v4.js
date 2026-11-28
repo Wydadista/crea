@@ -47,7 +47,7 @@ async function removeLibraryMedia(id) {
   for (const c of project.clips)
     c.attachments = c.attachments?.filter((a) => a.mediaId !== id);
   project.media = project.media.filter((m) => m.id !== id);
-  selectedMediaId = null;
+  selectedMediaIds.delete(id);
   selection.clear();
   resetPlayers();
   render();
@@ -348,16 +348,15 @@ function installInsertHandlers() {
     if (row.dataset.insertBound) return;
     row.dataset.insertBound = "true";
     const point = (e) => {
-      const id =
-        e.dataTransfer.getData("application/crea-media") || draggedMedia;
-      if (!id || draggedElement) return null;
+      const ids = mediaDropIds(e);
+      if (!ids.length || draggedElement) return null;
       const at = Timeline.insertionPoint(
         project,
         Number(row.dataset.track),
         Math.max(0, (e.clientX - row.getBoundingClientRect().left) / scale),
         14 / scale,
       );
-      return at === null ? null : { id, at };
+      return at === null ? null : { ids, at };
     };
     row.addEventListener(
       "dragover",
@@ -386,25 +385,17 @@ function installInsertHandlers() {
         e.preventDefault();
         e.stopImmediatePropagation();
         safe(() => {
-          const m = project.media.find((m) => m.id === found.id);
-          const d =
-            m.kind === "image" ? workspacePrefs.imageDuration : m.duration;
-          const c = {
-            id: uid(),
-            mediaId: m.id,
-            sourceInstanceId: uid(),
-            track: Number(row.dataset.track),
-            start: found.at,
-            in: 0,
-            out: d,
-            speed: 1,
-            volume: 1,
-            ...(m.hasAudio ? { mono: true } : {}),
-          };
-          const result = Timeline.insertMedia(project, c, found.at);
+          const clips = mediaSequence(
+            found.ids,
+            found.at,
+            Number(row.dataset.track),
+          );
+          if (!clips.length) return;
+          const result = Timeline.insertMediaSequence(project, clips, found.at);
+          pause();
           checkpoint();
           project = result;
-          selection = new Set([c.id]);
+          selection = new Set(clips.map((c) => c.id));
           changed();
         })();
       },

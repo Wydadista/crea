@@ -57,6 +57,27 @@ function tempo(speed) {
   filters.push(`atempo=${speed}`);
   return filters.join(",");
 }
+function stillImage(c, m) {
+  const z = c.zoom;
+  return (
+    m.kind === "image" &&
+    !c.photoScroll &&
+    !c.backgroundBlur &&
+    (!z || (z.from === 1 && z.to === 1 && !z.keys?.some((k) => k.scale !== 1)))
+  );
+}
+function coversCanvas(c, m, width, height) {
+  const l = c.layout;
+  // Only native-aspect JPEGs guarantee full coverage without an alpha channel.
+  return (
+    stillImage(c, m) &&
+    /\.jpe?g$/i.test(m.path) &&
+    m.width * height === m.height * width &&
+    (!c.effect || c.effect.type === "none") &&
+    (!l ||
+      (l.x === 0 && l.y === 0 && l.width === 100 && l.height === 100 && !l.content))
+  );
+}
 function cutVideo(fps, frames, speed = 1) {
   // Round source PTS up to the output frame grid. For pre-roll, use a
   // positive sub-frame timestamp: fps rounds those frames to zero, but rounds
@@ -141,8 +162,6 @@ async function renderProject(
           "-v",
           "error",
           "-nostdin",
-          "-filter_complex_threads",
-          "1",
           "-progress",
           "pipe:1",
           "-nostats",
@@ -560,6 +579,8 @@ async function renderProject(
       const graph = path.join(dir, part + ".txt");
       await fs.writeFile(graph, filters.join(";"));
       args.push(
+        "-filter_complex_threads",
+        "1",
         "-filter_complex_script",
         graph,
         "-map",
@@ -709,8 +730,15 @@ async function renderProject(
       }
       compositedIntervals++;
       pathName = directIntervals ? "montaggio misto" : "composizione";
+      const effectThreads = active.some(
+        (c) => c.backgroundBlur || (c.effect && c.effect.type !== "none"),
+      )
+        ? Math.min(4, enc.threadBudget())
+        : 1;
       const args = [
           "-y",
+          "-filter_complex_threads",
+          String(effectThreads),
           "-f",
           "lavfi",
           "-i",
@@ -728,8 +756,23 @@ async function renderProject(
         vi = 0,
         index = 2;
       const audios = ["[a0]"];
-      for (const c of active) {
-        if (p.media.find((m) => m.id === c.mediaId).kind === "effect") {
+      const layers = active.map((c) => ({
+        c,
+        m: p.media.find((m) => m.id === c.mediaId),
+      }));
+      const covering = layers.findLastIndex(({ c, m }) =>
+        coversCanvas(c, m, W, H),
+      );
+      for (const [layer, { c, m }] of layers.entries()) {
+        const visible = layer >= covering && m.kind !== "audio";
+        const audible =
+          m.hasAudio &&
+          T.hasVolume(c) &&
+          !c.muted &&
+          !p.trackMuted?.[c.track] &&
+          ["video", "audio"].includes(m.kind);
+        if (!visible && !audible) continue;
+        if (m.kind === "effect") {
           const e = c.effect;
           if (e?.type && e.type !== "none") {
             const id = ++vi,
@@ -754,7 +797,7 @@ async function renderProject(
           }
           continue;
         }
-        const m = p.media.find((m) => m.id === c.mediaId),
+        const still = stillImage(c, m),
           speed = c.speed || 1,
           offset = Math.max(c.in, T.sourceTime(c, start)),
           inputIndex = index++;
@@ -783,9 +826,9 @@ async function renderProject(
               path.join(r.folder, "%03d.png"),
             );
         } else if (m.kind === "image")
-          // Scrolling reuses one decoded original; tpad below supplies the frames.
+          // Prepare a fixed image once and let the final overlay retain it.
           args.push(
-            ...(c.photoScroll ? [] : ["-loop", "1"]),
+            ...(c.photoScroll || still ? [] : ["-loop", "1"]),
             "-framerate",
             String(fps),
             "-i",
@@ -804,7 +847,7 @@ async function renderProject(
             "-i",
             m.path,
           );
-        if (m.kind !== "audio") {
+        if (visible) {
           const id = ++vi,
             l = c.layout || { x: 0, y: 0, width: 100, height: 100 },
             rw =
@@ -819,7 +862,7 @@ async function renderProject(
             m.kind === "video"
               ? cutVideo(fps, Math.round(d * fps), speed).join(",")
               : `setpts=PTS/${speed},fps=${fps}:start_time=0:round=up,tpad=stop_mode=clone:stop_duration=${d},trim=duration=${d}`;
-          let inputChain = `[${inputIndex}:v]${cut},`;
+          let inputChain = `[${inputIndex}:v]${still ? "" : cut + ","}`;
           if (c.backgroundBlur) {
             const sigma = Math.max(1, (30 * H) / 1080),
               margin = Math.ceil(3 * sigma),
@@ -934,17 +977,11 @@ async function renderProject(
             foreground = `foreground${id}`;
           }
           filters.push(
-            `[${video}][${foreground}]overlay=${m.kind === "annotation" ? 0 : Math.round((l.x / 100) * W)}:${m.kind === "annotation" ? 0 : Math.round((l.y / 100) * H)}:eof_action=pass:shortest=0:repeatlast=0:format=${cfg.pixelFormat === "yuv444p" ? "auto" : "yuv420"}[v${id}]`,
+            `[${video}][${foreground}]overlay=${m.kind === "annotation" ? 0 : Math.round((l.x / 100) * W)}:${m.kind === "annotation" ? 0 : Math.round((l.y / 100) * H)}:${still ? "eof_action=repeat:repeatlast=1" : "eof_action=pass:repeatlast=0"}:shortest=0:format=${cfg.pixelFormat === "yuv444p" ? "auto" : "yuv420"}[v${id}]`,
           );
           video = `v${id}`;
         }
-        if (
-          m.hasAudio &&
-          T.hasVolume(c) &&
-          !c.muted &&
-          !p.trackMuted?.[c.track] &&
-          ["video", "audio"].includes(m.kind)
-        ) {
+        if (audible) {
           const label = `a${inputIndex}`;
           const processing = await audioFilters(c, m, binaries.ffmpeg);
           filters.push(

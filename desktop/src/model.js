@@ -468,9 +468,12 @@
       );
     },
     insertMedia(input, clip, at) {
-      const p = JSON.parse(JSON.stringify(input)),
-        d = api.duration(clip);
-      const row = p.clips.filter((c) => c.track === clip.track);
+      return api.insertMediaSequence(input, [{ ...clip, start: at }], at);
+    },
+    insertMediaSequence(input, clips, at) {
+      const p = JSON.parse(JSON.stringify(input));
+      const duration = clips.reduce((total, c) => total + api.duration(c), 0);
+      const row = p.clips.filter((c) => c.track === clips[0].track);
       if (
         row.some(
           (c) => c.start < at - 1e-8 && c.start + api.duration(c) > at + 1e-8,
@@ -481,8 +484,8 @@
         row.filter((c) => c.start >= at - 1e-8).map((c) => c.id),
       );
       for (const id of api.linkedIds(p.clips, [...shifting])) shifting.add(id);
-      for (const c of p.clips) if (shifting.has(c.id)) c.start += d;
-      p.clips.push({ ...clip, start: at });
+      for (const c of p.clips) if (shifting.has(c.id)) c.start += duration;
+      p.clips.push(...clips.map((c) => ({ ...c })));
       return api.validate(p);
     },
     moveInsert(input, ids, at, track) {

@@ -126,3 +126,21 @@ test("insertion shifts following clips without overlap and zoom evaluates enter 
   assert.equal(T.zoomAt(c, 0.5).scale, 2);
   assert.ok(T.zoomExpression(c, "x", "t").includes("if("));
 });
+
+test("inserting a library selection preserves its order and shifts linked clips once", () => {
+  const a = p();
+  a.clips[1].linkId = "linked";
+  a.clips.push({ ...a.clips[1], id: "linked-audio", track: 1 });
+  const sequence = [
+    { ...a.clips[0], id: "first", start: 4, out: 2 },
+    { ...a.clips[0], id: "second", start: 6, out: 3 },
+  ];
+  const next = T.insertMediaSequence(a, sequence, 4);
+  const start = (id) => next.clips.find((c) => c.id === id).start;
+  assert.equal(start("first"), 4);
+  assert.equal(start("second"), 6);
+  assert.equal(start("b"), 9);
+  assert.equal(start("linked-audio"), 9);
+  assert.equal(a.clips[1].start, 4);
+  assert.throws(() => T.insertMediaSequence(a, sequence, 1), /fra due clip/);
+});

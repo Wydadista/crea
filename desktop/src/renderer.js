@@ -99,8 +99,8 @@ let project = Timeline.empty(),
   exportCancelled = false;
 let mediaView = localStorage.getItem("akhbar-media-view") || "grid";
 const edgeSnapEnabled = true; // Always enabled; independent from family gap closure.
-let timelineClipboard = null,
-  selectedMediaId = null;
+let timelineClipboard = null;
+const selectedMediaIds = new Set();
 let rippleFamily = localStorage.getItem("akhbar-family-ripple") === "true";
 let fitTimeline = false;
 const thumbCache = new Map();
@@ -260,7 +260,7 @@ const transport = new AudioTransport((c, m, page) =>
 );
 const players = new Map(),
   waves = new Map();
-let draggedMedia = null;
+let draggedMedia = [];
 let waveQueue = Promise.resolve(),
   toastTimer,
   waveEpoch = 0;
@@ -398,6 +398,11 @@ function requestWave(m) {
   previewPreparation?.track("waveform:" + m.id, job);
   return job;
 }
+function updateMediaCardSelection(card) {
+  const active = selectedMediaIds.has(card.dataset.mediaId);
+  card.classList.toggle("selected", active);
+  card.setAttribute("aria-selected", String(active));
+}
 function renderLibrary() {
   const list = $("mediaList");
   list.classList.toggle("grid", mediaView === "grid");
@@ -410,22 +415,23 @@ function renderLibrary() {
   const actual = project.media.filter(
     (m) => !["annotation", "effect"].includes(m.kind),
   );
+  const available = new Set(actual.map((m) => m.id));
+  for (const id of selectedMediaIds)
+    if (!available.has(id)) selectedMediaIds.delete(id);
   $("mediaCount").textContent = actual.length;
   $("libraryEmpty").hidden = !!actual.length;
   for (const m of actual) {
     const card = el("div", "media-card");
     card.tabIndex = 0;
     card.dataset.mediaId = m.id;
-    card.classList.toggle("selected", selectedMediaId === m.id);
-    card.setAttribute("aria-selected", String(selectedMediaId === m.id));
+    card.setAttribute("role", "option");
+    updateMediaCardSelection(card);
     card.onclick = (e) => {
       if (e.target.closest("button")) return;
-      selectedMediaId = m.id;
-      for (const item of list.children) {
-        const active = item.dataset.mediaId === m.id;
-        item.classList.toggle("selected", active);
-        item.setAttribute("aria-selected", String(active));
-      }
+      if (!e.ctrlKey && !e.metaKey) selectedMediaIds.clear();
+      if (selectedMediaIds.has(m.id)) selectedMediaIds.delete(m.id);
+      else selectedMediaIds.add(m.id);
+      for (const item of list.children) updateMediaCardSelection(item);
     };
     card.onkeydown = (e) => {
       if (e.key === "Enter") showSource(m);
@@ -463,15 +469,20 @@ function renderLibrary() {
     add.onclick = () => addMedia(m.id, time, Number($("activeTrack").value));
     poster.append(add);
     card.ondragend = () => {
-      draggedMedia = null;
+      draggedMedia = [];
       document.querySelectorAll(".drop-ghost").forEach((n) => n.remove());
     };
     card.ondragstart = (e) => {
-      draggedMedia = m.id;
+      draggedMedia = selectedMediaIds.has(m.id)
+        ? actual
+            .filter((item) => selectedMediaIds.has(item.id))
+            .map((item) => item.id)
+        : [m.id];
+      e.dataTransfer.effectAllowed = "copy";
       e.dataTransfer.setData("application/crea-media", m.id);
     };
     card.ondblclick = (e) => {
-      if (!e.target.closest("button")) showSource(m);
+      if (!e.ctrlKey && !e.metaKey && !e.target.closest("button")) showSource(m);
     };
     list.append(card);
   }
@@ -504,34 +515,67 @@ function focusNode(id) {
   );
   node?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
+function mediaDropIds(e) {
+  const id = e.dataTransfer.getData("application/crea-media");
+  return draggedMedia.length ? draggedMedia : id ? [id] : [];
+}
+function mediaSequence(ids, start, track) {
+  const clips = [];
+  let at = Math.max(0, start);
+  for (const id of ids) {
+    const m = project.media.find((m) => m.id === id);
+    if (!m) return [];
+    const clip = {
+      id: uid(),
+      mediaId: id,
+      start: at,
+      track,
+      in: 0,
+      out: m.kind === "image" ? workspacePrefs.imageDuration : m.duration,
+      speed: 1,
+      volume: 1,
+      mono: true,
+    };
+    clip.sourceInstanceId = clip.id;
+    clips.push(clip);
+    at += Timeline.duration(clip);
+  }
+  return clips;
+}
+function snapMediaSequence(clips) {
+  if (!edgeSnapEnabled || !clips.length) return;
+  const first = clips[0],
+    last = clips.at(-1);
+  const span = {
+    ...first,
+    out: last.start + Timeline.duration(last) - first.start,
+  };
+  const delta = Timeline.snap(
+    project.clips,
+    [{ c: span, start: first.start, track: first.track }],
+    0,
+    0,
+    16 / scale,
+  );
+  for (const clip of clips) clip.start += delta;
+}
 function addMedia(id, start, track) {
-  const m = project.media.find((m) => m.id === id);
-  if (!m) return;
+  return addMediaSequence(mediaSequence([id], start, track))[0];
+}
+function addMediaSequence(clips, newTrack = false) {
+  if (!clips.length) return [];
+  if (!Timeline.canPlace(project.clips, clips)) {
+    toast("Intervallo occupato: scegli uno spazio libero o un’altra traccia.");
+    return [];
+  }
   pause();
   checkpoint();
-  const c = {
-    id: uid(),
-    mediaId: id,
-    start: Math.max(0, start),
-    track,
-    in: 0,
-    out: m.kind === "image" ? workspacePrefs.imageDuration : m.duration,
-    speed: 1,
-    volume: 1,
-    mono: true,
-  };
-  if (!Timeline.canPlace(project.clips, [c])) {
-    toast("Intervallo occupato: scegli uno spazio libero o un’altra traccia.");
-    return;
-  }
-  if (!project.media.some((existing) => existing.id === m.id))
-    project.media.push(m);
-  c.sourceInstanceId ||= c.id;
-  project.clips.push(c);
-  selection = new Set([c.id]);
+  if (newTrack) Timeline.addTrack(project);
+  project.clips.push(...clips);
+  selection = new Set(clips.map((c) => c.id));
   changed();
-  focusNode(c.id);
-  return c;
+  focusNode(clips[0].id);
+  return clips;
 }
 $("importBtn").ondragover = (e) => {
   if (!e.dataTransfer.types.includes("Files")) return;
@@ -1195,38 +1239,30 @@ function bindTrack(track) {
     e.preventDefault();
     clear();
     target.classList.add("dragover");
-    const m = draggedElement
-      ? { duration: 5 }
-      : project.media.find((m) => m.id === draggedMedia);
-    if (!m) return;
     const start = Math.max(
       0,
       (e.clientX - target.getBoundingClientRect().left) / scale,
     );
-    const c = {
-      id: "drop-preview",
-      start,
-      track,
-      in: 0,
-      out: m.duration,
-      speed: 1,
-    };
-    c.start += edgeSnapEnabled
-      ? Timeline.snap(project.clips, [{ c, start, track }], 0, 0, 16 / scale)
-      : 0;
+    const clips = draggedElement
+      ? [{ id: "drop-preview", start, track, in: 0, out: 5, speed: 1 }]
+      : mediaSequence(mediaDropIds(e), start, track);
+    if (!clips.length) return;
+    snapMediaSequence(clips);
+    const c = clips[0],
+      last = clips.at(-1);
     ghost = el("div", "drop-ghost");
     const r = target.getBoundingClientRect();
     Object.assign(ghost.style, {
       left: r.left + c.start * scale + "px",
       top: r.top + 4 + "px",
-      width: Timeline.duration(c) * scale + "px",
+      width: (last.start + Timeline.duration(last) - c.start) * scale + "px",
       height: r.height - 8 + "px",
     });
     ghost.classList.toggle(
       "invalid",
       draggedElement
         ? Timeline.trackCount(project) >= Timeline.MAX_TRACKS
-        : !Timeline.canPlace(project.clips, [c]),
+        : !Timeline.canPlace(project.clips, clips),
     );
     if (draggedElement) {
       ghost.classList.add("element-drop");
@@ -1253,26 +1289,13 @@ function bindTrack(track) {
       )();
       return;
     }
-    const id = e.dataTransfer.getData("application/crea-media");
-    if (id) {
-      e.stopPropagation();
-      const start = Math.max(
-        0,
-        (e.clientX - target.getBoundingClientRect().left) / scale,
-      );
-      const m = project.media.find((m) => m.id === id);
-      const fake = { id: "drop", start, track, in: 0, out: m.duration };
-      const delta = edgeSnapEnabled
-        ? Timeline.snap(
-            project.clips,
-            [{ c: fake, start, track }],
-            0,
-            0,
-            16 / scale,
-          )
-        : 0;
-      addMedia(id, start + delta, track);
-    }
+    const ids = mediaDropIds(e);
+    if (!ids.length) return;
+    e.stopPropagation();
+    const start = (e.clientX - target.getBoundingClientRect().left) / scale;
+    const clips = mediaSequence(ids, start, track);
+    snapMediaSequence(clips);
+    addMediaSequence(clips);
   };
   target.onpointerdown = (e) => {
     if (e.target === target) beginMarquee(e, track);
@@ -4066,18 +4089,13 @@ $("newTrackDrop").ondrop = (e) => {
     )();
     return;
   }
-  const id = e.dataTransfer.getData("application/crea-media");
-  if (!id) return;
-  if (Timeline.trackCount(project) >= Timeline.MAX_TRACKS)
+  const ids = mediaDropIds(e);
+  if (!ids.length) return;
+  const track = Timeline.trackCount(project);
+  if (track >= Timeline.MAX_TRACKS)
     return toast("Limite tracce raggiunto.");
-  checkpoint();
-  const track = Timeline.addTrack(project);
-  renderTimeline();
-  addMedia(
-    id,
-    Math.max(0, (e.clientX - $("ruler").getBoundingClientRect().left) / scale),
-    track,
-  );
+  const start = (e.clientX - $("ruler").getBoundingClientRect().left) / scale;
+  addMediaSequence(mediaSequence(ids, start, track), true);
 };
 // Persist workspace layout independently of project content.
 let panelLayout = { library: 265, properties: 235, timeline: 220 };
@@ -4186,6 +4204,7 @@ function applyOpened(data, recovered = false) {
   if (!data) return;
   pause();
   project = Timeline.validate(data);
+  selectedMediaIds.clear();
   waveEpoch++;
   waves.clear();
   waveQueue = Promise.resolve();
