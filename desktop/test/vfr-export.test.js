@@ -253,3 +253,155 @@ test(
     }
   },
 );
+
+test("cuts in an audio-only tail hold the last video frame until the next clip", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "akhbar-vfr-tail-"));
+  try {
+    const p = T.empty();
+    p.canvasSize = { width: 160, height: 90 };
+    for (const [id, video, frequency, duration, width, height] of [
+      [
+        "window",
+        "color=red:s=160x90:r=30:d=0.5[r];color=green:s=160x90:r=30:d=0.5[g];[r][g]concat=n=2:v=1:a=0",
+        600,
+        8,
+        160,
+        90,
+      ],
+      ["screen", "color=blue:s=320x180:r=15:d=2", 1200, 2, 320, 180],
+    ]) {
+      const file = path.join(dir, id + ".mp4");
+      await run(ffmpeg, [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        video,
+        "-f",
+        "lavfi",
+        "-i",
+        `sine=frequency=${frequency}:sample_rate=48000:duration=${duration}`,
+        "-c:v",
+        "libx264",
+        "-c:a",
+        "aac",
+        file,
+      ]);
+      p.media.push({
+        id,
+        name: id,
+        path: file,
+        kind: "video",
+        duration,
+        width,
+        height,
+        hasAudio: true,
+      });
+    }
+    const titles = {
+      id: "titles",
+      mediaId: "window",
+      track: 0,
+      start: 0,
+      in: 2,
+      out: 7,
+      volume: 1,
+    };
+    const next = {
+      id: "next",
+      mediaId: "screen",
+      track: 0,
+      start: 5,
+      in: 0,
+      out: 2,
+      volume: 1,
+    };
+    const fps = 30;
+    for (const [mode, clips] of [
+      ["direct", [titles]],
+      ["batch", [titles, next]],
+      [
+        "composition",
+        [{ ...titles, layout: { x: 0, y: 0, width: 90, height: 90 } }, next],
+      ],
+    ]) {
+      const output = path.join(dir, mode + ".mp4");
+      await renderProject(
+        { ...p, clips },
+        output,
+        { height: "original", fps, quality: 80, encoder: "cpu" },
+        { ffmpeg, ffprobe },
+      );
+      const { stdout: video } = await run(
+        ffmpeg,
+        [
+          "-v",
+          "error",
+          "-i",
+          output,
+          "-map",
+          "0:v:0",
+          "-vf",
+          "crop=20:20:60:40,scale=1:1",
+          "-pix_fmt",
+          "rgb24",
+          "-f",
+          "rawvideo",
+          "pipe:1",
+        ],
+        { encoding: "buffer" },
+      );
+      const frames = (clips.length === 1 ? 5 : 7) * fps;
+      assert.equal(video.length, frames * 3, mode);
+      for (let frame = 0; frame < frames; frame++) {
+        const [r, g, b] = video.subarray(frame * 3, frame * 3 + 3);
+        assert.ok(
+          frame < 5 * fps
+            ? r < 20 && g > 90 && b < 20
+            : r < 20 && g < 20 && b > 200,
+          `${mode} frame ${frame}: ${r},${g},${b}`,
+        );
+      }
+      for (const [time, frequency] of clips.length === 1
+        ? [[4.8, 600]]
+        : [
+            [4.8, 600],
+            [5.1, 1200],
+          ]) {
+        const { stdout: samples } = await run(
+          ffmpeg,
+          [
+            "-v",
+            "error",
+            "-ss",
+            String(time),
+            "-i",
+            output,
+            "-t",
+            "0.05",
+            "-vn",
+            "-ac",
+            "1",
+            "-ar",
+            "48000",
+            "-f",
+            "s16le",
+            "pipe:1",
+          ],
+          { encoding: "buffer" },
+        );
+        let crossings = 0;
+        for (let at = 2; at < samples.length; at += 2)
+          if (samples.readInt16LE(at - 2) <= 0 && samples.readInt16LE(at) > 0)
+            crossings++;
+        assert.ok(
+          Math.abs(crossings / 0.05 - frequency) < 50,
+          `${mode} audio at ${time}s`,
+        );
+      }
+    }
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

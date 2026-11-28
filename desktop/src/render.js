@@ -57,6 +57,19 @@ function tempo(speed) {
   filters.push(`atempo=${speed}`);
   return filters.join(",");
 }
+function cutVideo(fps, frames, speed = 1) {
+  // Round source PTS up to the output frame grid. For pre-roll, use a
+  // positive sub-frame timestamp: fps rounds those frames to zero, but rounds
+  // EOF up to one with eof_action=pass. That keeps the last pre-roll frame
+  // available for padding even when the audio outlasts the source video.
+  return [
+    `settb=1/(${fps}*1000000)`,
+    `setpts='max(1,ceil(PTS/(${speed}*1000000))*1000000)'`,
+    `fps=${fps}:start_time=0:round=near:eof_action=pass`,
+    `tpad=stop_mode=clone:stop=${frames}`,
+    `trim=end_frame=${frames}`,
+  ];
+}
 async function renderProject(
   input,
   output,
@@ -336,8 +349,7 @@ async function renderProject(
           );
         args.push("-map", "0:v:0");
         const vf = [
-          `fps=${fps}:start_time=0:round=up`,
-          "tpad=stop_mode=clone:stop_duration=1",
+          ...cutVideo(fps, Math.ceil(total * fps)),
           ...(cuda
             ? []
             : [
@@ -424,9 +436,7 @@ async function renderProject(
           `anullsrc=r=48000:cl=stereo:d=${duration}`,
         );
       const video = [
-        `fps=${fps}:start_time=0:round=up`,
-        `tpad=stop_mode=clone:stop_duration=${duration}`,
-        `trim=duration=${duration}`,
+        ...cutVideo(fps, Math.round(duration * fps)),
         ...(m.width === W && m.height === H
           ? []
           : [
@@ -504,12 +514,8 @@ async function renderProject(
           "-i",
           m.path,
         );
-        // Preserve the held frame and its time relative to this cut. Never
-        // reset source video PTS before fps, even when batching disjoint cuts.
         const video = [
-          `fps=${fps}:start_time=0:round=up`,
-          `tpad=stop_mode=clone:stop_duration=${d}`,
-          `trim=duration=${d}`,
+          ...cutVideo(fps, Math.round(d * fps)),
           ...(m.width === W && m.height === H
             ? []
             : [
@@ -809,7 +815,11 @@ async function renderProject(
               m.kind === "annotation"
                 ? H
                 : Math.max(2, Math.round((H * l.height) / 100));
-          let inputChain = `[${inputIndex}:v]setpts=PTS/${speed},fps=${fps}:start_time=0:round=up,tpad=stop_mode=clone:stop_duration=${d},trim=duration=${d},`;
+          const cut =
+            m.kind === "video"
+              ? cutVideo(fps, Math.round(d * fps), speed).join(",")
+              : `setpts=PTS/${speed},fps=${fps}:start_time=0:round=up,tpad=stop_mode=clone:stop_duration=${d},trim=duration=${d}`;
+          let inputChain = `[${inputIndex}:v]${cut},`;
           if (c.backgroundBlur) {
             const sigma = Math.max(1, (30 * H) / 1080),
               margin = Math.ceil(3 * sigma),
