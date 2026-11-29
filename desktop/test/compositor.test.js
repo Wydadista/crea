@@ -308,3 +308,39 @@ test(
     }
   },
 );
+
+test("lens enlarges a source rectangle only at the chosen destination and during its interval", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "akhbar-lens-"));
+  try {
+    const source = path.join(dir, "source.mp4");
+    const output = path.join(dir, "lens.mp4");
+    await run(b.ffmpeg, [
+      "-v", "error", "-f", "lavfi", "-i",
+      "color=blue:s=320x180:r=10:d=3,drawbox=x=32:y=36:w=64:h=36:color=red:t=fill",
+      "-c:v", "libx264", "-threads", "2", source,
+    ]);
+    const effect = {
+      type: "lens", strength: 20, x: 10, y: 20, width: 20, height: 20,
+      lens: { x: 52, y: 10, zoom: 2 },
+    };
+    const project = {
+      version: 2, trackCount: 2, canvasSize: { width: 320, height: 180 },
+      media: [
+        { id: "v", name: "Sorgente", path: source, kind: "video", duration: 3, width: 320, height: 180 },
+        { id: "e", name: "Lente", kind: "effect", duration: 5 },
+      ],
+      clips: [
+        clip("video", "v", 0, 0, 3),
+        clip("lens", "e", 1, 1, 1, { effect, volume: 0 }),
+      ],
+    };
+    await renderProject(project, output, { height: "original", fps: 10, quality: 80 }, b);
+    assert.ok(blue(await pixel(output, 0.5, 240, 60)));
+    assert.ok(red(await pixel(output, 1.5, 240, 60)));
+    assert.ok(red(await pixel(output, 1.5, 64, 52)));
+    assert.ok(blue(await pixel(output, 1.5, 140, 120)));
+    assert.ok(blue(await pixel(output, 2.5, 240, 60)));
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

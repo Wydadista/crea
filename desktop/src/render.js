@@ -774,6 +774,17 @@ async function renderProject(
         if (!visible && !audible) continue;
         if (m.kind === "effect") {
           const e = c.effect;
+          if (e?.type === "lens") {
+            const g = T.lensGeometry(e, W, H);
+            const id = ++vi;
+            filters.push(
+              `[${video}]split[lb${id}][ls${id}]`,
+              `[ls${id}]crop=${g.width}:${g.height}:${g.x}:${g.y}:exact=1,scale=${g.outWidth}:${g.outHeight}:flags=lanczos,setsar=1,drawbox=x=0:y=0:w=iw:h=ih:color=0xd0e7ff:t=2[ld${id}]`,
+              `[lb${id}][ld${id}]overlay=${g.outX}:${g.outY}:shortest=1:format=${cfg.pixelFormat === "yuv444p" ? "auto" : "yuv420"}[v${id}]`,
+            );
+            video = `v${id}`;
+            continue;
+          }
           if (e?.type && e.type !== "none") {
             const id = ++vi,
               x = Math.round((e.x / 100) * W),

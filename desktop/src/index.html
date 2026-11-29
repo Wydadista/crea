@@ -188,6 +188,15 @@
               /></span>
               <span class="element-label">Pixelizzazione</span>
             </button>
+            <button id="addLens" class="element-tile" aria-label="Aggiungi lente">
+              <span class="element-preview" aria-hidden="true">
+                <svg viewBox="0 0 120 80">
+                  <rect x="20" y="16" width="58" height="40" rx="3"/>
+                  <path d="M49 27v18m-9-9h18m20 20 19 13"/>
+                </svg>
+              </span>
+              <span class="element-label">Lente</span>
+            </button>
             <button
               id="addBackgroundBlur"
               class="element-tile"
@@ -522,7 +531,21 @@
             </div>
           </details>
           <details id="effectsPanel">
-            <summary>Sfocatura e pixelatura</summary>
+            <summary id="effectPanelTitle">Sfocatura e pixelatura</summary>
+            <div class="control-group" id="lensControls" hidden>
+              <label>Ingrandimento
+                <input id="lensZoom" type="number" min="1" max="6" step="0.1" />
+              </label>
+              <div class="form-grid">
+                <label>Riquadro X %
+                  <input id="lensX" type="number" min="0" max="100" step="1" />
+                </label>
+                <label>Riquadro Y %
+                  <input id="lensY" type="number" min="0" max="100" step="1" />
+                </label>
+              </div>
+              <p class="hint">Sposta o ridimensiona la cornice nell’anteprima per scegliere il dettaglio da ingrandire.</p>
+            </div>
             <label
               >Forma dell’area<select id="effectShape">
                 <option value="rect">Rettangolo / quadrato</option>

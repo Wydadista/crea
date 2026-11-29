@@ -40,6 +40,23 @@
     },
     effect(ctx, effect, W, H, id) {
       if (!effect || effect.type === "none") return;
+      if (effect.type === "lens") {
+        const g = root.Timeline.lensGeometry(effect, W, H);
+        // Store only the sampled rectangle so an inset may overlap its source.
+        const sample = buffer(id, "lens", g.width, g.height);
+        const sampleCtx = sample.getContext("2d");
+        sampleCtx.clearRect(0, 0, g.width, g.height);
+        sampleCtx.drawImage(ctx.canvas, g.x, g.y, g.width, g.height, 0, 0, g.width, g.height);
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(sample, g.outX, g.outY, g.outWidth, g.outHeight);
+        ctx.strokeStyle = "#d0e7ff";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(g.outX + 1, g.outY + 1, Math.max(0, g.outWidth - 2), Math.max(0, g.outHeight - 2));
+        ctx.restore();
+        return;
+      }
       const copy = buffer(id, "under", W, H);
       copy.getContext("2d").clearRect(0, 0, W, H);
       copy.getContext("2d").drawImage(ctx.canvas, 0, 0);

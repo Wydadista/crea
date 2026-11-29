@@ -2,6 +2,20 @@
 (function (root) {
   const n = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
   const api = {
+    lensGeometry(effect, W, H) {
+      const x = Math.min(W - 1, Math.round(effect.x * W / 100));
+      const y = Math.min(H - 1, Math.round(effect.y * H / 100));
+      const width = Math.max(1, Math.min(W - x, Math.round(effect.width * W / 100)));
+      const height = Math.max(1, Math.min(H - y, Math.round(effect.height * H / 100)));
+      const zoom = Math.min(effect.lens.zoom, W / width, H / height);
+      const outWidth = Math.round(width * zoom);
+      const outHeight = Math.round(height * zoom);
+      return {
+        x, y, width, height, outWidth, outHeight,
+        outX: Math.min(W - outWidth, Math.round(effect.lens.x * W / 100)),
+        outY: Math.min(H - outHeight, Math.round(effect.lens.y * H / 100)),
+      };
+    },
     MAX_TRACKS: 128,
     MIN_TRACK_HEIGHT: 32,
     MAX_VOLUME: 2,
@@ -1862,7 +1876,13 @@
         if (c.effect) {
           const e = c.effect;
           if (
-            !["none", "blur", "pixel"].includes(e.type) ||
+            !["none", "blur", "pixel", "lens"].includes(e.type) ||
+            (e.type === "lens" && (
+              m.kind !== "effect" ||
+              !n(e.lens?.x, 0, 100) ||
+              !n(e.lens?.y, 0, 100) ||
+              !n(e.lens?.zoom, 1, 6)
+            )) ||
             (e.shape !== undefined && !["rect", "circle"].includes(e.shape)) ||
             !n(e.strength, 1, 100) ||
             !n(e.x, 0, 99) ||

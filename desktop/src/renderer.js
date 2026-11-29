@@ -1512,6 +1512,17 @@ function properties() {
       width: 40,
       height: 40,
     };
+  const lens = m.kind === "effect" && e.type === "lens";
+  $("effectPanelTitle").textContent = lens ? "Lente" : "Sfocatura e pixelatura";
+  $("lensControls").hidden = !lens;
+  $("effectShape").closest("label").hidden = lens;
+  $("effectType").closest(".control-group").hidden = lens;
+  if (lens) {
+    $("effectsPanel").open = true;
+    $("lensZoom").value = e.lens.zoom;
+    $("lensX").value = e.lens.x;
+    $("lensY").value = e.lens.y;
+  }
   for (const [id, val] of Object.entries({
     layoutX: l.x,
     layoutY: l.y,
@@ -1659,6 +1670,14 @@ for (const id of ["zoomFrom", "zoomTo", "zoomX", "zoomY"])
         y: Number($("zoomY").value) / 100,
       };
     });
+for (const [id, field] of [["lensZoom", "zoom"], ["lensX", "x"], ["lensY", "y"]])
+  $(id).onchange = () => edit((c) => {
+    if (c.effect?.type !== "lens") return;
+    const input = $(id);
+    const number = input.valueAsNumber;
+    if (!Number.isFinite(number)) throw Error("Indica un valore valido per la lente.");
+    c.effect.lens[field] = Math.max(Number(input.min), Math.min(Number(input.max), number));
+  });
 for (const id of [
   "effectType",
   "effectStrength",
@@ -3961,7 +3980,7 @@ function addEffect(type, placement) {
   const m = {
     id: uid(),
     kind: "effect",
-    name: type === "blur" ? "Sfocatura" : "Pixelizzazione",
+    name: { blur: "Sfocatura", pixel: "Pixelizzazione", lens: "Lente" }[type],
     duration: 5,
     hasAudio: false,
   };
@@ -3974,7 +3993,9 @@ function addEffect(type, placement) {
     out: 5,
     speed: 1,
     volume: 0,
-    effect: { type, strength: 20, x: 30, y: 30, width: 40, height: 40 },
+    effect: type === "lens"
+      ? { type, strength: 20, x: 20, y: 32, width: 22, height: 16, lens: { x: 53, y: 6, zoom: 2 } }
+      : { type, strength: 20, x: 30, y: 30, width: 40, height: 40 },
   };
   if (!Timeline.canPlace(project.clips, [c])) {
     toast("Intervallo occupato: scegli uno spazio libero o un’altra traccia.");
@@ -3988,6 +4009,9 @@ function addEffect(type, placement) {
 }
 $("addBlur").onclick = () => addEffect("blur");
 $("addPixel").onclick = () => addEffect("pixel");
+$("addLens").onclick = safe(() =>
+  insertElement("lens", time, Number($("activeTrack").value) + 1),
+);
 $("muteClip").onchange = () =>
   edit((c) => {
     c.muted = $("muteClip").checked;
@@ -4921,7 +4945,7 @@ for (const [id, delta] of [
 }
 
 function insertElement(type, start, track) {
-  if (!["text", "arrow", "circle", "blur", "pixel"].includes(type))
+  if (!["text", "arrow", "circle", "blur", "pixel", "lens"].includes(type))
     throw Error("Elemento non disponibile");
   if (Timeline.trackCount(project) >= Timeline.MAX_TRACKS)
     throw Error("Limite tracce raggiunto");
@@ -4929,7 +4953,7 @@ function insertElement(type, start, track) {
   checkpoint();
   Timeline.insertTrack(project, track);
   const placement = { start, track };
-  if (["blur", "pixel"].includes(type)) addEffect(type, placement);
+  if (["blur", "pixel", "lens"].includes(type)) addEffect(type, placement);
   else annotation(type, placement);
   $("activeTrack").value = track;
 }
@@ -4939,6 +4963,7 @@ for (const [id, type] of [
   ["addCircle", "circle"],
   ["addBlur", "blur"],
   ["addPixel", "pixel"],
+  ["addLens", "lens"],
 ]) {
   const button = $(id);
   button.draggable = true;

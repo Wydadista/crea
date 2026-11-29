@@ -266,7 +266,7 @@ renderTimeline = function () {
       continue;
     }
     node.ondragover = (e) => {
-      if (draggedElement) {
+      if (draggedElement && draggedElement !== "lens") {
         e.preventDefault();
         e.stopPropagation();
         node.classList.add("attach-target");
@@ -275,7 +275,7 @@ renderTimeline = function () {
     node.ondragleave = () => node.classList.remove("attach-target");
     node.ondrop = (e) => {
       const type = e.dataTransfer.getData("application/akhbar-element");
-      if (type) {
+      if (type && type !== "lens") {
         e.preventDefault();
         e.stopPropagation();
         node.classList.remove("attach-target");
