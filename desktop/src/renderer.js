@@ -93,6 +93,9 @@ let project = Timeline.empty(),
   scale = 40,
   playing = false,
   preparing = false,
+  previewRate = 1,
+  slowKey = null,
+  playbackAttempt = 0,
   frame,
   history = [],
   future = [],
@@ -1111,16 +1114,16 @@ function finishTrim(clip, side, shorten, fallback = null) {
   changed();
   if (review !== null) revealHead();
 }
-function trimStartAtPlayhead() {
+function trimAtPlayhead(side) {
   pause();
   try {
-    const { project: next, clip } = Timeline.trimStartAt(
-      project, [...selection], time, rippleFamily,
+    const { project: next, clip } = Timeline.trimAt(
+      project, [...selection], time, side, rippleFamily,
     );
     checkpoint();
     project = next;
     selection = new Set(groupMembers(Timeline.trimMembers(project, clip).map((c) => c.id)));
-    finishTrim(clip, "left", true, time);
+    finishTrim(clip, side, true, time);
   } catch (error) {
     toast(error.message);
   }
@@ -2189,7 +2192,8 @@ function updateHead() {
   const duration = Timeline.total(project.clips);
   $("projectSeek").max = String(duration);
   $("projectSeek").value = String(time);
-  $("projectSeekTime").textContent = fmt(time) + " / " + fmt(duration);
+  $("projectSeekTime").textContent =
+    fmt(time) + " / " + fmt(duration) + (previewRate < 1 ? " · Riascolto lento" : "");
 
   $("playhead").style.left = time * scale + "px";
   $("timecode").textContent = fmt(time) + " / " + fmt(duration);
@@ -2272,9 +2276,11 @@ function syncPlayers(force = false) {
       at = activeIds.has(c.id) ? Timeline.sourceTime(c, pt) : c.in;
     v.muted = true;
     v.volume = 0;
-    v.playbackRate = c.speed || 1;
+    const effectiveRate = (c.speed || 1) * previewRate;
+    v.playbackRate = Math.max(0.0625, effectiveRate);
     p.seeker.request(at, playing ? 0.08 : 0.002);
-    const advance = playing && activeIds.has(c.id) && time > transport.position;
+    const advance = playing && effectiveRate >= 0.0625 &&
+      activeIds.has(c.id) && time > transport.position;
     if (advance && v.paused && !p.error)
       v.play().catch((e) => {
         if (e.name !== "AbortError") toast("Video: " + e.message);
@@ -2615,6 +2621,7 @@ function draw() {
   updatePreviewHandles();
 }
 function pause() {
+  playbackAttempt++;
   if (playing) time = transport.time();
   transport.stop();
   playing = false;
@@ -2629,20 +2636,51 @@ async function play() {
   if (time >= Timeline.total(project.clips)) time = 0;
   if (preparing) return;
   preparing = true;
+  const attempt = ++playbackAttempt;
   $("playBtn").textContent = "…";
   try {
-    const started = await transport.start(project, time, readyVideos);
-    if (!started) return;
+    const started = await transport.start(project, time, readyVideos, previewRate);
+    if (!started || attempt !== playbackAttempt) return;
     preparing = false;
     playing = true;
     $("playBtn").textContent = "Ⅱ";
     syncPlayers();
     frame = requestAnimationFrame(tick);
   } catch (e) {
+    if (attempt !== playbackAttempt) return;
     pause();
     toast("Riproduzione non avviata: " + e.message);
   }
 }
+function changePreviewRate(rate) {
+  if (previewRate === rate) return;
+  const resume = playing || preparing;
+  if (resume) pause();
+  previewRate = rate;
+  updateHead();
+  if (resume) play();
+}
+function holdSlowPreview(event) {
+  if (event.repeat || slowKey !== null) return;
+  const at = playing ? transport.time() : time;
+  const active = Timeline.active(project.clips, at).reverse().filter((c) => {
+    const m = mediaOf(c);
+    return (c.speed || 1) > 1 && ["video", "audio"].includes(m.kind);
+  });
+  const reference = active.find((c) => selection.has(c.id)) ||
+    active.find((c) => mediaOf(c).hasAudio && !c.muted && !project.trackMuted?.[c.track]) ||
+    active[0];
+  if (!reference) return;
+  slowKey = event.code || event.key;
+  changePreviewRate(1 / reference.speed);
+}
+function releaseSlowPreview(event) {
+  if (slowKey === null || (event && (event.code || event.key) !== slowKey)) return;
+  slowKey = null;
+  changePreviewRate(1);
+}
+window.addEventListener("keyup", releaseSlowPreview);
+window.addEventListener("blur", () => releaseSlowPreview());
 function tick() {
   if (!playing) return;
   time = transport.time();
@@ -2846,6 +2884,8 @@ $("openProject").onclick = safe(() =>
 const defaultKeys = {
   split: ["s", "h"],
   trimStart: ["d"],
+  trimEnd: ["f"],
+  slowPreview: ["r"],
   play: ["space"],
   delete: ["delete", "backspace"],
 };
@@ -2856,7 +2896,8 @@ const normalizeShortcut = (value) =>
     .replace(/\s*\+\s*/g, "+")
     .replace(/^canc$/, "delete")
     .replace(/^spazio$/, "space");
-const hadTrimShortcut = Object.hasOwn(keys, "trimStart");
+const addedShortcuts = ["trimStart", "trimEnd", "slowPreview"];
+const missingShortcuts = addedShortcuts.filter((action) => !Object.hasOwn(keys, action));
 for (const action of Object.keys(defaultKeys)) {
   const old = keys[action];
   keys[action] = Array.isArray(old)
@@ -2871,8 +2912,11 @@ for (const action of Object.keys(defaultKeys)) {
 if (keys.split.length === 1 && keys.split[0] === "s") keys.split.push("h");
 if (keys.delete.length === 1 && keys.delete[0] === "delete")
   keys.delete.push("backspace");
-if (!hadTrimShortcut && ["split", "play", "delete"].some((action) => keys[action].includes("d")))
-  keys.trimStart = [];
+for (const action of missingShortcuts) {
+  if (Object.entries(keys).some(([other, list]) =>
+    other !== action && list.includes(defaultKeys[action][0])))
+    keys[action] = [];
+}
 function eventShortcut(e) {
   return [
     e.ctrlKey || e.metaKey ? "ctrl" : null,
@@ -2901,7 +2945,7 @@ for (const action of Object.keys(defaultKeys))
           field.value.split(";").map(normalizeShortcut).filter(Boolean),
         ),
       ];
-    if (!values.length && action !== "trimStart") throw Error("Indica almeno un tasto");
+    if (!values.length && !addedShortcuts.includes(action)) throw Error("Indica almeno un tasto");
     const reserved = [
       "ctrl+s",
       "ctrl+shift+s",
@@ -2918,7 +2962,7 @@ for (const action of Object.keys(defaultKeys))
       "ctrl+shift+g",
     ];
     for (const value of values) {
-      if (reserved.includes(value) || (action === "trimStart" && ["n", "b"].includes(value)))
+      if (reserved.includes(value) || (addedShortcuts.includes(action) && ["n", "b"].includes(value)))
         throw Error("Combinazione riservata: " + value);
       if (
         Object.entries(keys).some(
@@ -3025,9 +3069,10 @@ document.onkeydown = (e) => {
   if (match) {
     e.preventDefault();
     if (match === "split") split();
-    else if (match === "trimStart") {
-      if (!e.repeat) trimStartAtPlayhead();
-    } else if (match === "delete") remove();
+    else if (match === "trimStart" || match === "trimEnd") {
+      if (!e.repeat) trimAtPlayhead(match === "trimStart" ? "left" : "right");
+    } else if (match === "slowPreview") holdSlowPreview(e);
+    else if (match === "delete") remove();
     else playing || preparing ? pause() : play();
     return;
   }

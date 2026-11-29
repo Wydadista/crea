@@ -173,7 +173,7 @@ test("trim to playhead closes the cut and returns by source time at working spee
     { ...c("a", 0, 12.5), speed: 2.5, sourceInstanceId: "take" },
     { ...c("b", 5, 25), in: 12.5, speed: 2.5, sourceInstanceId: "take" },
   ];
-  const { project: trimmed, clip } = T.trimStartAt(p, ["b"], 7, true);
+  const { project: trimmed, clip } = T.trimAt(p, ["b"], 7, "left", true);
   assert.equal(trimmed.clips[1].in, 17.5);
   assert.equal(trimmed.clips[1].start, 5);
   assert.equal(T.total(trimmed.clips), 8);
@@ -181,8 +181,23 @@ test("trim to playhead closes the cut and returns by source time at working spee
   assert.equal(T.trimReviewTime(trimmed, clip, "left", 0, 7), 5);
   assert.equal(T.trimReviewTime(trimmed, clip, "left", 30, 7), 0);
   assert.equal(p.clips[1].in, 12.5);
-  const withoutRipple = T.trimStartAt(p, ["b"], 7, false).project;
+  const withoutRipple = T.trimAt(p, ["b"], 7, "left", false).project;
   assert.equal(withoutRipple.clips[1].start, 7);
   assert.equal(T.trimReviewTime(withoutRipple, clip, "left", 1, 7), 7);
-  assert.throws(() => T.trimStartAt(p, ["b"], 3), /dentro una sola clip/);
+  assert.throws(() => T.trimAt(p, ["b"], 3, "left"), /dentro una sola clip/);
+});
+
+test("trim the end to the playhead preserves the start and reviews the new junction", () => {
+  const p = project();
+  p.clips = [
+    { ...c("a", 0, 12.5), speed: 2.5, sourceInstanceId: "take" },
+    { ...c("b", 5, 25), in: 12.5, speed: 2.5, sourceInstanceId: "take" },
+  ];
+  const { project: trimmed, clip } = T.trimAt(p, ["a"], 3, "right", true);
+  assert.equal(trimmed.clips[0].start, 0);
+  assert.equal(trimmed.clips[0].out, 7.5);
+  assert.equal(trimmed.clips[1].start, 3);
+  assert.equal(T.total(trimmed.clips), 8);
+  assert.equal(T.trimReviewTime(trimmed, clip, "right", 1, 3), 2.6);
+  assert.equal(T.trimAt(p, ["a"], 3, "right").project.clips[1].start, 5);
 });

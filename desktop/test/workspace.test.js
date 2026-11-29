@@ -105,3 +105,54 @@ test("preview follows audible output after a cut even with a second queued", () 
   transport.stop();
   assert.equal(transport.time(), 25.5);
 });
+
+test("held review playback maps audio pages, gain and the audible clock at 1×", async () => {
+  const noop = () => {};
+  const scheduled = [], ramps = [], reads = [];
+  const context = {
+    currentTime: 10,
+    destination: {},
+    resume: async () => {},
+    createAnalyser: () => ({ connect: noop }),
+    createGain: () => ({
+      gain: { value: 1, setValueAtTime: noop, linearRampToValueAtTime: (value, at) => ramps.push({ value, at }) },
+      connect: noop, disconnect: noop,
+    }),
+    createBufferSource: () => ({
+      connect: noop, disconnect: noop, stop: noop,
+      start: (when, offset, duration) => scheduled.push({ when, offset, duration }),
+    }),
+    getOutputTimestamp: () => ({ contextTime: context.currentTime }),
+  };
+  const transport = new AudioTransport(noop, context);
+  transport.buffer = async (clip, _media, page) => {
+    reads.push([clip.speed, page]);
+    return { duration: 30 };
+  };
+  const p = {
+    media: [{ id: "m", hasAudio: true }],
+    clips: [{
+      id: "c", mediaId: "m", track: 0, start: 0, in: 27.5, out: 40,
+      speed: 2.5, volume: 1, volumePoints: [{ time: 28.75, value: 0.5 }],
+    }],
+  };
+  try {
+    await transport.start(p, 0.2, undefined, 0.4);
+    assert.deepEqual(reads, [[1, 0], [1, 1]]);
+    assert.equal(scheduled[0].offset, 28);
+    assert.equal(scheduled[0].duration, 2);
+    assert.equal(scheduled[1].offset, 0);
+    assert.equal(scheduled[1].when, scheduled[0].when + 2);
+    assert.equal(ramps[0].at, scheduled[0].when + 0.75);
+    context.currentTime = transport.anchor + 1;
+    assert.ok(Math.abs(transport.time() - 0.6) < 1e-9);
+    transport.stop();
+    await transport.start(p, 0.6);
+    assert.equal(reads.at(-1)[0], 2.5);
+    context.currentTime = transport.anchor + 1;
+    assert.equal(transport.time(), 1.6);
+    assert.equal(p.clips[0].speed, 2.5);
+  } finally {
+    transport.stop();
+  }
+});
