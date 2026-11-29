@@ -1178,6 +1178,11 @@
               value="5"
           /></label>
         </div>
+        <h3>Montaggio</h3>
+        <label>Ritorno per il riascolto dopo un taglio · secondi originali
+          <input id="trimReviewSeconds" type="text" inputmode="decimal" value="1" />
+        </label>
+        <p class="hint">Con 0 disattivi il ritorno. A 2,5×, 1 secondo originale dura 0,4 secondi.</p>
         <label
           >Colore del righello timeline<input
             id="rulerColor"
@@ -1280,6 +1285,7 @@
           <button class="close">×</button>
         </div>
         <label>Dividi<input id="keySplit" placeholder="S; H" /></label
+        ><label>Accorcia l’inizio alla testina<input id="keyTrimStart" placeholder="D" /></label>
         ><label>Riproduci / pausa<input id="keyPlay" /></label
         ><label>Elimina<input id="keyDelete" /></label>
         <p class="hint">

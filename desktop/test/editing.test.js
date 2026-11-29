@@ -166,3 +166,23 @@ test("ruler labels never overlap across intermediate zooms, scroll positions and
           );
       }
 });
+
+test("trim to playhead closes the cut and returns by source time at working speed", () => {
+  const p = project();
+  p.clips = [
+    { ...c("a", 0, 12.5), speed: 2.5, sourceInstanceId: "take" },
+    { ...c("b", 5, 25), in: 12.5, speed: 2.5, sourceInstanceId: "take" },
+  ];
+  const { project: trimmed, clip } = T.trimStartAt(p, ["b"], 7, true);
+  assert.equal(trimmed.clips[1].in, 17.5);
+  assert.equal(trimmed.clips[1].start, 5);
+  assert.equal(T.total(trimmed.clips), 8);
+  assert.equal(T.trimReviewTime(trimmed, clip, "left", 1, 7), 4.6);
+  assert.equal(T.trimReviewTime(trimmed, clip, "left", 0, 7), 5);
+  assert.equal(T.trimReviewTime(trimmed, clip, "left", 30, 7), 0);
+  assert.equal(p.clips[1].in, 12.5);
+  const withoutRipple = T.trimStartAt(p, ["b"], 7, false).project;
+  assert.equal(withoutRipple.clips[1].start, 7);
+  assert.equal(T.trimReviewTime(withoutRipple, clip, "left", 1, 7), 7);
+  assert.throws(() => T.trimStartAt(p, ["b"], 3), /dentro una sola clip/);
+});

@@ -67,6 +67,7 @@ async function preferences() {
     ),
     imageDuration: 5,
     freezeDuration: 5,
+    trimReviewSeconds: 1,
     rulerColor: "#335d80",
     ...saved,
   };
@@ -84,6 +85,13 @@ ipcMain.handle("set-preferences", async (_e, values) => {
         throw Error("Durata: da 0,01 a 86400 secondi");
       current[key] = value;
     }
+  if (values.trimReviewSeconds !== undefined) {
+    const input = String(values.trimReviewSeconds).trim();
+    const value = Number(input.replace(",", "."));
+    if (!input || !Number.isFinite(value) || value < 0 || value > 30)
+      throw Error("Riascolto dopo il taglio: indica da 0 a 30 secondi.");
+    current.trimReviewSeconds = value;
+  }
   if (/^#[0-9a-f]{6}$/i.test(values.rulerColor || ""))
     current.rulerColor = values.rulerColor;
   await atomic(preferencesFile(), current);

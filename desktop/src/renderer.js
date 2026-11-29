@@ -78,6 +78,7 @@ let previewFocus = null;
 let workspacePrefs = {
   imageDuration: 5,
   freezeDuration: 5,
+  trimReviewSeconds: 1,
   rulerColor: "#335d80",
 };
 let mediaColumns = Math.max(
@@ -1102,6 +1103,28 @@ function beginClipDrag(e, block) {
     changed();
   });
 }
+function finishTrim(clip, side, shorten, fallback = null) {
+  const review = Timeline.trimReviewTime(
+    project, clip, side, shorten ? workspacePrefs.trimReviewSeconds : 0, fallback,
+  );
+  if (review !== null) time = review;
+  changed();
+  if (review !== null) revealHead();
+}
+function trimStartAtPlayhead() {
+  pause();
+  try {
+    const { project: next, clip } = Timeline.trimStartAt(
+      project, [...selection], time, rippleFamily,
+    );
+    checkpoint();
+    project = next;
+    selection = new Set(groupMembers(Timeline.trimMembers(project, clip).map((c) => c.id)));
+    finishTrim(clip, "left", true, time);
+  } catch (error) {
+    toast(error.message);
+  }
+}
 function trimJoinedDrag(e, c, side) {
   const dragScale = scale,
     fitBefore = fitTimeline;
@@ -1133,6 +1156,7 @@ function trimJoinedDrag(e, c, side) {
     }
   };
   captureMove(e, move, (ev) => {
+    let shortened = false;
     if (ev.type === "pointercancel") project = before;
     else {
       move(ev);
@@ -1147,6 +1171,7 @@ function trimJoinedDrag(e, c, side) {
         if (JSON.stringify(project) !== JSON.stringify(before)) {
           history.push(JSON.stringify(before));
           future = [];
+          shortened = side === "left" ? lastValidDelta > 0 : lastValidDelta < 0;
         }
       } catch (error) {
         project = before;
@@ -1154,7 +1179,7 @@ function trimJoinedDrag(e, c, side) {
       }
     }
     fitTimeline = fitBefore;
-    changed();
+    finishTrim(c, side, shortened);
   });
 }
 function trimDrag(e, c, side) {
@@ -1211,11 +1236,13 @@ function trimDrag(e, c, side) {
       return;
     }
     move(ev);
+    let shortened = false;
     try {
       const result = Timeline.trimFamilySegment(before, c.id, c, rippleFamily);
       if (JSON.stringify(result) !== JSON.stringify(before)) {
         history.push(JSON.stringify(before));
         future = [];
+        shortened = side === "left" ? c.in > old.in : c.out < old.out;
       }
       project = result;
     } catch (error) {
@@ -1223,7 +1250,7 @@ function trimDrag(e, c, side) {
       toast(error.message);
     }
     fitTimeline = fitBefore;
-    changed();
+    finishTrim(old, side, shortened);
   });
 }
 function bindTrack(track) {
@@ -1767,7 +1794,10 @@ function split() {
   history.push(before);
   future = [];
   selection = new Set(
-    rightSelection.length ? rightSelection : groupMembers([...ids, ...newIds]),
+    groupMembers([
+      ...rightSelection,
+      ...project.clips.filter((c) => newIds.includes(c.id)).map((c) => c.id),
+    ]),
   );
   changed();
 }
@@ -2815,6 +2845,7 @@ $("openProject").onclick = safe(() =>
 );
 const defaultKeys = {
   split: ["s", "h"],
+  trimStart: ["d"],
   play: ["space"],
   delete: ["delete", "backspace"],
 };
@@ -2825,6 +2856,7 @@ const normalizeShortcut = (value) =>
     .replace(/\s*\+\s*/g, "+")
     .replace(/^canc$/, "delete")
     .replace(/^spazio$/, "space");
+const hadTrimShortcut = Object.hasOwn(keys, "trimStart");
 for (const action of Object.keys(defaultKeys)) {
   const old = keys[action];
   keys[action] = Array.isArray(old)
@@ -2839,6 +2871,8 @@ for (const action of Object.keys(defaultKeys)) {
 if (keys.split.length === 1 && keys.split[0] === "s") keys.split.push("h");
 if (keys.delete.length === 1 && keys.delete[0] === "delete")
   keys.delete.push("backspace");
+if (!hadTrimShortcut && ["split", "play", "delete"].some((action) => keys[action].includes("d")))
+  keys.trimStart = [];
 function eventShortcut(e) {
   return [
     e.ctrlKey || e.metaKey ? "ctrl" : null,
@@ -2867,7 +2901,7 @@ for (const action of Object.keys(defaultKeys))
           field.value.split(";").map(normalizeShortcut).filter(Boolean),
         ),
       ];
-    if (!values.length) throw Error("Indica almeno un tasto");
+    if (!values.length && action !== "trimStart") throw Error("Indica almeno un tasto");
     const reserved = [
       "ctrl+s",
       "ctrl+shift+s",
@@ -2884,7 +2918,7 @@ for (const action of Object.keys(defaultKeys))
       "ctrl+shift+g",
     ];
     for (const value of values) {
-      if (reserved.includes(value))
+      if (reserved.includes(value) || (action === "trimStart" && ["n", "b"].includes(value)))
         throw Error("Combinazione riservata: " + value);
       if (
         Object.entries(keys).some(
@@ -2991,7 +3025,9 @@ document.onkeydown = (e) => {
   if (match) {
     e.preventDefault();
     if (match === "split") split();
-    else if (match === "delete") remove();
+    else if (match === "trimStart") {
+      if (!e.repeat) trimStartAtPlayhead();
+    } else if (match === "delete") remove();
     else playing || preparing ? pause() : play();
     return;
   }
@@ -4635,6 +4671,7 @@ function applyPreferences(p) {
     ",",
   );
   $("rulerColor").value = workspacePrefs.rulerColor;
+  $("trimReviewSeconds").value = String(workspacePrefs.trimReviewSeconds).replace(".", ",");
 }
 const preferencesReady = studio.preferences().then(applyPreferences);
 $("settingsBtn").onclick = safe(async () => {
@@ -4658,6 +4695,7 @@ $("saveSettings").onclick = safe(async () => {
     imageDuration: $("imageDuration").value,
     freezeDuration: $("freezeDuration").value,
     rulerColor: $("rulerColor").value,
+    trimReviewSeconds: $("trimReviewSeconds").value,
   });
   applyPreferences(p);
   $("settingsStatus").textContent = "Impostazioni salvate.";

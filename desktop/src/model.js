@@ -592,6 +592,44 @@
         );
       return api.validate(p);
     },
+    trimStartAt(p, ids, at, closeGaps = false) {
+      const crossed = api.splitTargets(p.clips, ids, at);
+      if (crossed.length !== 1)
+        throw Error("Posiziona la testina dentro una sola clip da accorciare.");
+      const clip = p.clips.find((c) => c.id === crossed[0]);
+      if (clip.start + api.duration(clip) - at < 0.02 - 1e-8)
+        throw Error("Lascia almeno 0,02 secondi di clip dopo la testina.");
+      const members = api.trimMembers(p, clip);
+      const first = members.reduce((a, b) => a.start < b.start ? a : b);
+      const project = clip.groupId
+        ? api.trimJoined(p, first.id, "left", at - first.start, closeGaps)
+        : api.trimFamilySegment(p, clip.id, {
+            start: at,
+            in: api.sourceTime(clip, at),
+            out: clip.out,
+          }, closeGaps);
+      return { project, clip };
+    },
+    trimMembers(p, clip) {
+      return p.clips.filter((c) => c.id === clip.id ||
+        (clip.groupId && c.groupId === clip.groupId && c.track === clip.track));
+    },
+    trimReviewTime(p, clip, side, seconds, fallback = null) {
+      const members = api.trimMembers(p, clip);
+      if (!members.length) return fallback;
+      const start = Math.min(...members.map((c) => c.start));
+      const join = side === "left" ? start
+        : Math.max(...members.map((c) => c.start + api.duration(c)));
+      const preceding = side === "right" ? members.find((c) =>
+        Math.abs(c.start + api.duration(c) - join) < 1e-8)
+        : p.clips.find((c) =>
+          c.track === clip.track && Math.abs(c.start + api.duration(c) - join) < 1e-8);
+      const hasFollowing = side === "left" ||
+        p.clips.some((c) => c.track === clip.track && Math.abs(c.start - join) < 1e-8);
+      if (seconds > 0 && preceding && hasFollowing)
+        return Math.max(preceding.start, join - seconds / (preceding.speed || 1));
+      return fallback === null ? null : join;
+    },
     makeStinger(p, ids, name) {
       if (typeof name !== "string" || !name.trim() || name.length > 120)
         throw Error("Scrivi un nome per lo stacchetto");
