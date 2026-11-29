@@ -67,13 +67,6 @@ renderLibrary = function () {
       safe(() => removeLibraryMedia(card.dataset.mediaId))();
     };
     card.querySelector(".media-poster").append(button);
-    card.addEventListener("keydown", (e) => {
-      if (e.key === "Delete") {
-        e.preventDefault();
-        e.stopPropagation();
-        safe(() => removeLibraryMedia(card.dataset.mediaId))();
-      }
-    });
     card.oncontextmenu = (e) => {
       e.preventDefault();
       safe(() => removeLibraryMedia(card.dataset.mediaId))();
