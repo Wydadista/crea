@@ -592,25 +592,22 @@
         );
       return api.validate(p);
     },
-    trimAt(p, ids, at, side, closeGaps = false) {
+    trimStartAt(p, ids, at, closeGaps = false) {
       const crossed = api.splitTargets(p.clips, ids, at);
       if (crossed.length !== 1)
         throw Error("Posiziona la testina dentro una sola clip da accorciare.");
       const clip = p.clips.find((c) => c.id === crossed[0]);
-      const members = api.trimMembers(p, clip).sort((a, b) => a.start - b.start);
-      const edge = side === "left" ? members[0] : members.at(-1);
-      const boundary = side === "left" ? edge.start : edge.start + api.duration(edge);
-      const kept = side === "left"
-        ? members.at(-1).start + api.duration(members.at(-1)) - at
-        : at - members[0].start;
-      if (kept < 0.02 - 1e-8)
-        throw Error("Lascia almeno 0,02 secondi di clip.");
+      if (clip.start + api.duration(clip) - at < 0.02 - 1e-8)
+        throw Error("Lascia almeno 0,02 secondi di clip dopo la testina.");
+      const members = api.trimMembers(p, clip);
+      const first = members.reduce((a, b) => a.start < b.start ? a : b);
       const project = clip.groupId
-        ? api.trimJoined(p, edge.id, side, at - boundary, closeGaps)
-        : api.trimFamilySegment(p, clip.id, side === "left"
-            ? { start: at, in: api.sourceTime(clip, at), out: clip.out }
-            : { start: clip.start, in: clip.in, out: api.sourceTime(clip, at) },
-          closeGaps);
+        ? api.trimJoined(p, first.id, "left", at - first.start, closeGaps)
+        : api.trimFamilySegment(p, clip.id, {
+            start: at,
+            in: api.sourceTime(clip, at),
+            out: clip.out,
+          }, closeGaps);
       return { project, clip };
     },
     trimMembers(p, clip) {

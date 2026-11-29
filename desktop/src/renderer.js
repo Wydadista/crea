@@ -1114,16 +1114,16 @@ function finishTrim(clip, side, shorten, fallback = null) {
   changed();
   if (review !== null) revealHead();
 }
-function trimAtPlayhead(side) {
+function trimStartAtPlayhead() {
   pause();
   try {
-    const { project: next, clip } = Timeline.trimAt(
-      project, [...selection], time, side, rippleFamily,
+    const { project: next, clip } = Timeline.trimStartAt(
+      project, [...selection], time, rippleFamily,
     );
     checkpoint();
     project = next;
     selection = new Set(groupMembers(Timeline.trimMembers(project, clip).map((c) => c.id)));
-    finishTrim(clip, side, true, time);
+    finishTrim(clip, "left", true, time);
   } catch (error) {
     toast(error.message);
   }
@@ -2884,7 +2884,6 @@ $("openProject").onclick = safe(() =>
 const defaultKeys = {
   split: ["s", "h"],
   trimStart: ["d"],
-  trimEnd: ["f"],
   slowPreview: ["r"],
   play: ["space"],
   delete: ["delete", "backspace"],
@@ -2896,7 +2895,8 @@ const normalizeShortcut = (value) =>
     .replace(/\s*\+\s*/g, "+")
     .replace(/^canc$/, "delete")
     .replace(/^spazio$/, "space");
-const addedShortcuts = ["trimStart", "trimEnd", "slowPreview"];
+delete keys.trimEnd;
+const addedShortcuts = ["trimStart", "slowPreview"];
 const missingShortcuts = addedShortcuts.filter((action) => !Object.hasOwn(keys, action));
 for (const action of Object.keys(defaultKeys)) {
   const old = keys[action];
@@ -3069,8 +3069,8 @@ document.onkeydown = (e) => {
   if (match) {
     e.preventDefault();
     if (match === "split") split();
-    else if (match === "trimStart" || match === "trimEnd") {
-      if (!e.repeat) trimAtPlayhead(match === "trimStart" ? "left" : "right");
+    else if (match === "trimStart") {
+      if (!e.repeat) trimStartAtPlayhead();
     } else if (match === "slowPreview") holdSlowPreview(e);
     else if (match === "delete") remove();
     else playing || preparing ? pause() : play();
