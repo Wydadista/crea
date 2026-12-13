@@ -124,39 +124,9 @@ async function atomic(file, data) {
 }
 const recoveryPath = () =>
   path.join(app.getPath("userData"), "recovery.creastudio");
-async function inspect(file) {
-  const { stdout } = await promisify(execFile)(
-    binaries.ffprobe,
-    ["-v", "error", "-show_streams", "-show_format", "-of", "json", file],
-    { windowsHide: true, maxBuffer: 8 * 1024 * 1024 },
-  );
-  const data = JSON.parse(stdout),
-    video = data.streams.find((s) => s.codec_type === "video");
-  const image = /\.(png|jpe?g|webp|bmp)$/i.test(file);
-  const kind = image ? "image" : video ? "video" : "audio";
-  const duration = image ? 5 : Number(data.format.duration || video?.duration);
-  if (!Number.isFinite(duration) || duration <= 0)
-    throw Error("Durata non riconosciuta: " + path.basename(file));
-  if (!video && !data.streams.some((s) => s.codec_type === "audio"))
-    throw Error("File multimediale non supportato");
-  return {
-    id: randomUUID(),
-    path: file,
-    url: pathToFileURL(file).href,
-    name: path.basename(file),
-    kind,
-    duration,
-    hasAudio: data.streams.some((s) => s.codec_type === "audio"),
-    codec: video?.codec_name,
-    codecProfile: video?.profile,
-    pixelFormat: video?.pix_fmt,
-    fileBitrate: Number(data.format.bit_rate || 0),
-    fps: video?.avg_frame_rate,
-    audioChannels: data.streams.find((s) => s.codec_type === "audio")?.channels,
-    width: video?.width,
-    height: video?.height,
-  };
-}
+const { inspectMedia } = require("./inspect-media");
+const { importExchange } = require("./exchange");
+const inspect = (file) => inspectMedia(binaries.ffprobe, file);
 app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler(
     (contents, permission, callback) =>
@@ -758,6 +728,30 @@ ipcMain.handle("save-project", async (_e, input, options = {}) => {
     savingProject = false;
   }
 });
+async function activateProject(file, data) {
+  projectEpoch++;
+  await autosaveQueue;
+  await rememberProject(file);
+  await fs.rm(recoveryPath(), { force: true });
+  projectPath = /\.creastudio$/i.test(file) ? file : null;
+  savedProject = JSON.stringify(data);
+  return data;
+}
+ipcMain.handle("import-exchange", async (event) => {
+  const result = await dialog.showOpenDialog(win, {
+    title: "Importa progetto ChatGPT Work",
+    properties: ["openFile"],
+    filters: [{ name: "Progetto /akhbar", extensions: ["zip"] }],
+  });
+  if (result.canceled) return null;
+  const { file, project } = await importExchange(
+    result.filePaths[0],
+    (await preferences()).projects,
+    binaries.ffprobe,
+    (done, total) => event.sender.send("exchange-progress", { done, total }),
+  );
+  return activateProject(file, project);
+});
 ipcMain.handle("open-project", async (_e, recent) => {
   const result = recent
     ? { filePaths: [recent] }
@@ -771,29 +765,14 @@ ipcMain.handle("open-project", async (_e, recent) => {
         ],
       });
   if (result.canceled) return null;
-  const data = await loadProject(result.filePaths[0]);
-  projectEpoch++;
-  await autosaveQueue;
-  projectPath = /\.creastudio$/i.test(result.filePaths[0])
-    ? result.filePaths[0]
-    : null;
-  savedProject = JSON.stringify(data);
-  await fs.rm(recoveryPath(), { force: true });
-  await rememberProject(result.filePaths[0]);
-  return data;
+  const file = result.filePaths[0];
+  return activateProject(file, await loadProject(file));
 });
 ipcMain.handle("project-file", async () => {
   if (!pendingProject) return null;
   const file = pendingProject;
   pendingProject = null;
-  const data = await loadProject(file);
-  projectEpoch++;
-  await autosaveQueue;
-  projectPath = /\.creastudio$/i.test(file) ? file : null;
-  savedProject = JSON.stringify(data);
-  await fs.rm(recoveryPath(), { force: true });
-  await rememberProject(file);
-  return data;
+  return activateProject(file, await loadProject(file));
 });
 ipcMain.handle("autosave", (_e, project) => {
   const epoch = projectEpoch,

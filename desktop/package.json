@@ -1,6 +1,6 @@
 {
   "name": "akhbar-studio",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Editor video desktop semplice con timeline e registrazione schermo",
   "author": "AKhbar studio",
   "main": "src/main.js",
@@ -13,6 +13,7 @@
     "prebuild:win": "node scripts/prepare-windows.cjs && node --use-env-proxy scripts/prepare-deepfilter.cjs win32",
     "bundle:release": "node scripts/bundle-release.cjs",
     "build:release": "npm run build:win && npm run bundle:release",
+    "test:exchange": "node test/exchange-ui.cjs",
     "test:akhbar": "node test/akhbar-ui.cjs",
     "test:scrub": "node test/scrub-ui.cjs",
     "test:editing": "node test/editing-ui.cjs",
@@ -23,12 +24,14 @@
   },
   "dependencies": {
     "ffmpeg-static": "5.3.0",
-    "ffprobe-static": "3.1.0"
+    "ffprobe-static": "3.1.0",
+    "yauzl": "3.4.0"
   },
   "devDependencies": {
     "electron": "^42.0.0",
     "electron-builder": "^26.0.12",
-    "playwright": "^1.64.1"
+    "playwright": "^1.64.1",
+    "yazl": "3.3.1"
   },
   "build": {
     "appId": "it.crea.studio",

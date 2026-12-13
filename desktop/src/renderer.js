@@ -3050,7 +3050,7 @@ document.addEventListener(
   true,
 );
 document.onkeydown = (e) => {
-  if ($("appDialog").open) return;
+  if ($("appDialog").open || $("previewPreparation").open) return;
   if (
     (e.ctrlKey || e.metaKey) &&
     ["n", "o", "w"].includes(e.key.toLowerCase()) &&
@@ -4400,7 +4400,7 @@ $("resetPanels").onclick = () => {
 };
 // Atomic recovery snapshot every minute, including edits since the last manual save.
 setInterval(() => {
-  if (project.clips.length)
+  if (!transitionBusy && project.clips.length)
     studio
       .autosave(project)
       .catch((e) => toast("Salvataggio automatico non riuscito: " + e.message));
@@ -4860,7 +4860,7 @@ async function saveCurrent(saveAs = false) {
   }
 }
 async function transitionProject(action) {
-  if (transitionBusy) return;
+  if (transitionBusy || saveBusy) return;
   transitionBusy = true;
   try {
     if (recorder || finishing || exportBusy)
@@ -4890,6 +4890,43 @@ $("fileNew").onclick = $("fileClose").onclick = safe(() =>
   transitionProject(emptyWorkspace),
 );
 $("fileOpen").onclick = () => $("openProject").click();
+studio.onExchangeProgress(({ done, total }) => {
+  const percent = Math.floor(100 * done / total);
+  $("previewPreparationProgress").value = percent;
+  $("previewPreparationPercent").textContent = percent + "%";
+  $("previewPreparationCount").textContent = done + " / " + total + " file verificati";
+});
+$("fileImportExchange").onclick = safe(() =>
+  transitionProject(async () => {
+    const dialog = $("previewPreparation");
+    $("previewPreparationTitle").textContent = "Importazione progetto ChatGPT Work";
+    $("previewPreparationPhase").textContent = "Controllo di audio, immagini e tempi…";
+    $("previewPreparationCount").textContent = "Lettura dello ZIP…";
+    $("previewPreparationProgress").value = 0;
+    $("previewPreparationPercent").textContent = "0%";
+    dialog.showModal();
+    let data;
+    try {
+      data = await studio.importExchange();
+    } catch (error) {
+      await showAppDialog({
+        title: "Importazione non riuscita",
+        message: error.message.replace(/^.*?Error: /, ""),
+        detail: "Il progetto aperto è rimasto invariato.",
+        buttons: ["Chiudi"],
+      });
+      return;
+    } finally {
+      dialog.close();
+    }
+    if (!data) return;
+    fitTimeline = true;
+    $("timelineScroll").scrollLeft = 0;
+    previewFocus = null;
+    applyOpened(data);
+    $("railMedia").click();
+  }),
+);
 $("fileSave").onclick = safe(() => saveCurrent());
 $("fileSaveAs").onclick = safe(() => saveCurrent(true));
 $("fileExport").onclick = () => $("exportBtn").click();

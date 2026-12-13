@@ -15,3 +15,5 @@ DeepFilterNet (motore CPU `deep-filter` v0.5.6 e modello preaddestrato **DeepFil
 - Sorgenti, modello e licenze: https://github.com/Rikorose/DeepFilterNet
 - Binari ufficiali: https://github.com/Rikorose/DeepFilterNet/releases/tag/v0.5.6
 - Modello: https://github.com/Rikorose/DeepFilterNet/blob/main/models/DeepFilterNet3_onnx.tar.gz
+
+La lettura locale degli archivi ZIP utilizza [yauzl](https://github.com/thejoshwolfe/yauzl) e pend (MIT). I test creano i pacchetti con yazl (MIT).
