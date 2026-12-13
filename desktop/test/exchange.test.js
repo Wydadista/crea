@@ -7,7 +7,7 @@ const run = require("node:util").promisify(
   require("node:child_process").execFile,
 );
 const T = require("../src/model");
-const { importExchange } = require("../src/exchange");
+const { importExchange, appendExchanges } = require("../src/exchange");
 const { renderProject } = require("../src/render");
 const { fixture, writeZip } = require("./exchange-fixture.cjs");
 const binaries = {
@@ -96,8 +96,14 @@ test("ZIP /akhbar: invalid packages never leave a partial project", async (t) =>
 });
 
 test("ZIP /akhbar: MP4 export switches pictures and sound at the scheduled times", async (t) => {
-  const { projects, load } = await setup(t, 1000);
-  const { project } = await load();
+  const { projects, load, file } = await setup(t, 1000);
+  const original = await load();
+  const { project } = await appendExchanges(
+    [file],
+    original.project,
+    path.join(projects, "Media"),
+    binaries.ffprobe,
+  );
   const out = path.join(projects, "film.mp4");
   await renderProject(
     project,
@@ -116,11 +122,15 @@ test("ZIP /akhbar: MP4 export switches pictures and sound at the scheduled times
   const streams = JSON.parse(stdout).streams;
   assert.equal(streams.find((s) => s.codec_type === "video").width, 1920);
   for (const stream of streams)
-    assert.ok(Math.abs(Number(stream.duration) - 2.84) < 0.05);
+    assert.ok(Math.abs(Number(stream.duration) - 5.68) < 0.05);
   for (const [time, channel, hz] of [
     ["0.5", 0, 440],
     ["1.2", 1, 440],
     ["1.8", 2, 880],
+    ["2.6", 2, 880],
+    ["2.9", 0, 440],
+    ["4.0", 1, 440],
+    ["4.6", 2, 880],
   ]) {
     const sample = async (...args) =>
       (
@@ -191,4 +201,79 @@ test("ZIP /akhbar: ten stories restart local timestamps and keep cumulative offs
     assert.equal(T.markerTime(p, p.markers[i]), at);
     assert.equal(p.clips[3 * i + 2].start, (i * 50640 + 50000) / 1000);
   }
+});
+
+test("append respects edits, last occupied track, mute, exact times, numeric order and marker anchors", async (t) => {
+  const { file, projects, manifest, assets, load } = await setup(t, 1000);
+  const { project: p } = await load();
+  T.addTrack(p);
+  p.trackMuted[0] = true;
+  p.canvasSize = { width: 1280, height: 720 };
+  p.clips.at(-1).track = 2;
+  p.clips.at(-1).start = 3.321456;
+  p.clips[0].volume = 0.3;
+  const before = structuredClone(p);
+  const end = T.total(p.clips);
+  const root = path.join(projects, "Media");
+  const files = [];
+  for (const number of [10, 2]) {
+    const zip = path.join(projects, number + ".zip");
+    manifest.tracks[0].title = "Titolo " + number;
+    await writeZip(zip, manifest, assets);
+    files.push(zip);
+  }
+  const { project, start } = await appendExchanges(
+    files,
+    p,
+    root,
+    binaries.ffprobe,
+  );
+  assert.deepEqual(p, before);
+  assert.equal(start, end);
+  assert.deepEqual(project.clips.slice(0, 5), before.clips);
+  assert.deepEqual(project.media.slice(0, 5), before.media);
+  assert.deepEqual(project.canvasSize, p.canvasSize);
+  assert.deepEqual(project.trackMuted, p.trackMuted);
+  assert.equal(project.clips[5].track, 2);
+  assert.equal(project.clips[5].start, end);
+  assert.equal(project.clips[6].start, end);
+  assert.equal(project.clips[10].start, end + 2.84);
+  assert.equal(project.markers[2].name, "Titolo 2");
+  assert.equal(project.markers[4].name, "Titolo 10");
+  for (const marker of project.markers)
+    assert.equal(T.markerTime(project, marker), marker.time);
+  assert.equal(new Set(project.media.map((m) => m.path)).size, 15);
+  assert.equal(
+    (await fs.readdir(root, { recursive: true })).some((f) =>
+      f.endsWith(".creastudio"),
+    ),
+    false,
+  );
+  const again = await appendExchanges([file], project, root, binaries.ffprobe);
+  assert.equal(again.start, T.total(project.clips));
+  assert.equal(again.project.clips.length, 20);
+});
+
+test("append to an empty timeline works and invalid batches roll back all media", async (t) => {
+  const { file, projects } = await setup(t, 1000);
+  const root = path.join(projects, "Importazioni");
+  const { project: p, start } = await appendExchanges(
+    [file],
+    T.empty(),
+    root,
+    binaries.ffprobe,
+  );
+  assert.equal(start, 0);
+  assert.equal(p.trackCount, 2);
+  assert.equal(p.clips.length, 5);
+  const files = await fs.readdir(root, { recursive: true });
+  const before = structuredClone(p);
+  const bad = path.join(projects, "Z.zip");
+  await writeZip(bad, null, []);
+  await assert.rejects(
+    appendExchanges([file, bad], p, root, binaries.ffprobe),
+    /Z.zip.*timeline.json/,
+  );
+  assert.deepEqual(await fs.readdir(root, { recursive: true }), files);
+  assert.deepEqual(p, before);
 });

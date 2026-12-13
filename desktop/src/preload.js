@@ -29,7 +29,7 @@ contextBridge.exposeInMainWorld("studio", {
     ipcRenderer.invoke("match-voice-volume", target, references),
   audioData: (c, m, page) => ipcRenderer.invoke("audio-data", c, m, page),
   audioPreview: (c, m) => ipcRenderer.invoke("audio-preview", c, m),
-  importExchange: () => ipcRenderer.invoke("import-exchange"),
+  importExchange: (current) => ipcRenderer.invoke("import-exchange", current),
   onExchangeProgress: (fn) =>
     ipcRenderer.on("exchange-progress", (_event, state) => fn(state)),
   importMedia: () => ipcRenderer.invoke("import"),

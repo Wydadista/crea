@@ -4859,7 +4859,7 @@ async function saveCurrent(saveAs = false) {
     saveBusy = false;
   }
 }
-async function transitionProject(action) {
+async function transitionProject(action, { append = false } = {}) {
   if (transitionBusy || saveBusy) return;
   transitionBusy = true;
   try {
@@ -4867,7 +4867,7 @@ async function transitionProject(action) {
       throw Error(
         "Termina la registrazione o l’esportazione prima di cambiare progetto",
       );
-    if (isProjectDirty()) {
+    if (!append && isProjectDirty()) {
       const choice = await studio.confirmUnsaved();
       if (choice === "cancel") return;
       if (choice === "save" && !(await saveCurrent())) return;
@@ -4890,16 +4890,34 @@ $("fileNew").onclick = $("fileClose").onclick = safe(() =>
   transitionProject(emptyWorkspace),
 );
 $("fileOpen").onclick = () => $("openProject").click();
-studio.onExchangeProgress(({ done, total }) => {
-  const percent = Math.floor(100 * done / total);
+studio.onExchangeProgress(({ done, total, index, count }) => {
+  const percent = Math.floor(100 * (index - 1 + done / total) / count);
   $("previewPreparationProgress").value = percent;
   $("previewPreparationPercent").textContent = percent + "%";
-  $("previewPreparationCount").textContent = done + " / " + total + " file verificati";
+  $("previewPreparationCount").textContent =
+    (count > 1 ? "ZIP " + index + " di " + count + " · " : "") +
+    done + " / " + total + " file verificati";
 });
-$("fileImportExchange").onclick = safe(() =>
-  transitionProject(async () => {
+function applyAppendedExchange({ project: next, start }) {
+  const previousMedia = project.media.length;
+  checkpoint();
+  project = next;
+  time = start;
+  selection.clear();
+  selectedMediaIds.clear();
+  const preparation = beginPreviewPreparation("Preparazione delle anteprime");
+  render();
+  revealHead();
+  preparation.track("initial-video", readyVideos());
+  for (const m of project.media.slice(previousMedia)) requestWave(m);
+  updateProjectTitle();
+}
+function importWorkZip(append) {
+  return transitionProject(async () => {
     const dialog = $("previewPreparation");
-    $("previewPreparationTitle").textContent = "Importazione progetto ChatGPT Work";
+    $("previewPreparationTitle").textContent = append
+      ? "Aggiunta alla timeline"
+      : "Importazione progetto ChatGPT Work";
     $("previewPreparationPhase").textContent = "Controllo di audio, immagini e tempi…";
     $("previewPreparationCount").textContent = "Lettura dello ZIP…";
     $("previewPreparationProgress").value = 0;
@@ -4907,7 +4925,7 @@ $("fileImportExchange").onclick = safe(() =>
     dialog.showModal();
     let data;
     try {
-      data = await studio.importExchange();
+      data = await studio.importExchange(append ? project : null);
     } catch (error) {
       await showAppDialog({
         title: "Importazione non riuscita",
@@ -4920,13 +4938,18 @@ $("fileImportExchange").onclick = safe(() =>
       dialog.close();
     }
     if (!data) return;
-    fitTimeline = true;
-    $("timelineScroll").scrollLeft = 0;
     previewFocus = null;
-    applyOpened(data);
+    if (!append || !project.clips.length) {
+      fitTimeline = true;
+      $("timelineScroll").scrollLeft = 0;
+    }
+    if (append) applyAppendedExchange(data);
+    else applyOpened(data);
     $("railMedia").click();
-  }),
-);
+  }, { append });
+}
+$("fileImportExchange").onclick = safe(() => importWorkZip(false));
+$("fileAppendExchange").onclick = safe(() => importWorkZip(true));
 $("fileSave").onclick = safe(() => saveCurrent());
 $("fileSaveAs").onclick = safe(() => saveCurrent(true));
 $("fileExport").onclick = () => $("exportBtn").click();

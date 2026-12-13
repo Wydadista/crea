@@ -1,4 +1,4 @@
-# AKhbar studio 0.5.3
+# AKhbar studio 0.5.4
 
 Editor desktop per Windows 10/11 x64, derivato dal commit `427ae12b48a1d8e685e362506b92c78621b7fede` di Wydadista/crea. Conserva timeline multitraccia, tagli, gruppi, velocità di lavoro/ripristino, effetti, annotazioni, anteprima, recupero automatico e apertura dei progetti precedenti `.creastudio`. Il vecchio `../creapost.html` è indipendente.
 
@@ -6,7 +6,9 @@ Novità e verifiche della 0.4.19: [VERIFICA-0.4.19.md](VERIFICA-0.4.19.md). La v
 
 ## Importazione dei podcast con /akhbar
 
-In **File → Importa progetto ChatGPT Work…** scegli direttamente lo ZIP generato dalla skill. AKhbar Studio salva e apre un nuovo progetto Full HD, con audio e immagini separati e un segnalibro per notizia. Tutti i file necessari sono nella cartella del progetto. [Formato dello ZIP e istruzioni di prova](IMPORTAZIONE-AKHBAR.md).
+Per montare più notizie nello stesso progetto, nel menu **File** alla voce **ChatGPT Work** scegli **Aggiungi ZIP alla timeline…**. Puoi selezionare uno o più pacchetti. L'editor li inserisce in ordine di nome alla fine del montaggio e sposta il cursore all'inizio della parte aggiunta. Usa **Ctrl+Z** per annullare l'aggiunta o **Ctrl+S** per salvare.
+
+Per iniziare un progetto separato scegli **Apri ZIP come nuovo progetto…**. [Formato dello ZIP e istruzioni di prova](IMPORTAZIONE-AKHBAR.md).
 
 ## Avvio e installer Windows
 
@@ -25,7 +27,7 @@ Chiudere l'app prima di creare l'installer:
 npm run build:win
 ```
 
-Risultato: `dist/AKhbar-studio-0.5.3-x64-Setup.exe`. Il programma include Electron, FFmpeg e FFprobe: l'utente finale non deve installarli separatamente. L'installer di sviluppo non è firmato. Per generare anche ZIP portabile, sorgenti e checksum:
+Risultato: `dist/AKhbar-studio-0.5.4-x64-Setup.exe`. Il programma include Electron, FFmpeg e FFprobe: l'utente finale non deve installarli separatamente. L'installer di sviluppo non è firmato. Per generare anche ZIP portabile, sorgenti e checksum:
 
 ```powershell
 npm run build:release

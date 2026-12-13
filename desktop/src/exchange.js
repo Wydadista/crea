@@ -67,7 +67,7 @@ async function readManifest(zip, entries) {
 }
 
 // Work entirely in integer milliseconds until the final conversion to editor seconds.
-function planImport(manifest, entries) {
+function planImport(manifest, entries, limits) {
   if (
     manifest?.schema !== "akhbar-exchange-v1" ||
     !Array.isArray(manifest.tracks) ||
@@ -77,9 +77,7 @@ function planImport(manifest, entries) {
       "Progetto non valido. Serve il formato akhbar-exchange-v1 di /akhbar.",
     );
   const assets = new Map();
-  let bytes = 0,
-    offset = 0,
-    count = 0;
+  let offset = 0;
   function asset(name, audio) {
     const entry = entries.get(name);
     if (!entry)
@@ -89,12 +87,12 @@ function planImport(manifest, entries) {
     if (!format || audio !== [".mp3", ".wav"].includes(ext))
       throw Error("Tipo di file non previsto: " + name);
     if (assets.has(name)) return;
-    bytes += entry.uncompressedSize;
+    limits.bytes -= entry.uncompressedSize;
     if (
       entry.isEncrypted() ||
       !entry.uncompressedSize ||
       entry.uncompressedSize > (audio ? 1024 : 64) * MiB ||
-      bytes > 4096 * MiB
+      limits.bytes < 0
     )
       throw Error(
         "File cifrato, vuoto o oltre i limiti di importazione: " + name,
@@ -115,8 +113,8 @@ function planImport(manifest, entries) {
       !track.frames.length
     )
       throw Error(label + ": controlla titolo, durata, inizio e immagini.");
-    count += 1 + track.frames.length;
-    if (count > 1000)
+    limits.clips -= 1 + track.frames.length;
+    if (limits.clips < 0)
       throw Error("Superato il limite di 1000 clip per progetto.");
     asset(track.audio, true);
     let start = 0;
@@ -221,7 +219,7 @@ async function reserveFolder(root, zipFile) {
   }
 }
 
-async function importExchange(zipFile, projects, ffprobe, progress = () => {}) {
+async function extractExchange(zipFile, folder, ffprobe, progress, limits) {
   let zip;
   try {
     zip = await openPromise(zipFile, {
@@ -233,13 +231,10 @@ async function importExchange(zipFile, projects, ffprobe, progress = () => {}) {
       "Impossibile aprire lo ZIP. Verifica che sia accessibile e integro.",
     );
   }
-  let file;
   try {
     const entries = await indexArchive(zip);
     const manifest = await readManifest(zip, entries);
-    const assets = planImport(manifest, entries);
-    file = await reserveFolder(projects, zipFile);
-    const folder = path.join(path.dirname(file), "Media");
+    const assets = planImport(manifest, entries, limits);
     await fs.mkdir(folder);
     const media = new Map();
     for (const [name, { entry, ext, format, audio }] of assets) {
@@ -268,21 +263,93 @@ async function importExchange(zipFile, projects, ffprobe, progress = () => {}) {
       media.set(name, item);
       progress(media.size, assets.size);
     }
-    const project = assemble(manifest.tracks, media);
-    project.assetsCollected = true;
-    await collectProject(project, file);
-    return { file, project };
-  } catch (error) {
-    if (file)
-      await fs.rm(path.dirname(file), {
-        recursive: true,
-        force: true,
-        maxRetries: 3,
-      });
-    throw error;
+    return assemble(manifest.tracks, media);
   } finally {
     zip.close();
   }
 }
 
-module.exports = { importExchange };
+async function importExchange(zipFile, projects, ffprobe, progress = () => {}) {
+  const file = await reserveFolder(projects, zipFile);
+  const root = path.dirname(file);
+  try {
+    const project = await extractExchange(
+      zipFile,
+      path.join(root, "Media"),
+      ffprobe,
+      progress,
+      { bytes: 4096 * MiB, clips: 1000 },
+    );
+    project.assetsCollected = true;
+    await collectProject(project, file);
+    return { file, project };
+  } catch (error) {
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 3 });
+    throw error;
+  }
+}
+
+// Each extraction assigns fresh IDs, including when the same archive is added twice.
+// Keep the source-time anchors local and shift only timeline positions.
+async function appendExchanges(
+  zipFiles,
+  input,
+  mediaRoot,
+  ffprobe,
+  progress = () => {},
+) {
+  if (!zipFiles.length) throw Error("Seleziona almeno uno ZIP.");
+  const project = Timeline.validate(structuredClone(input));
+  const start = Timeline.total(project.clips);
+  const limits = { bytes: 4096 * MiB, clips: 1000 - project.clips.length };
+  const files = [...zipFiles].sort((a, b) =>
+    path.basename(a).localeCompare(path.basename(b), "it", { numeric: true }),
+  );
+  if (files.length * 2 > limits.clips)
+    throw Error("Superato il limite di 1000 clip per progetto.");
+  if (project.trackCount < 2) Timeline.addTrack(project);
+  let voice = project.trackMuted.findIndex((muted, i) => !muted && i !== 1);
+  if (voice === -1) voice = Timeline.addTrack(project);
+  project.markers ??= [];
+
+  await fs.mkdir(mediaRoot, { recursive: true });
+  const root = await fs.mkdtemp(path.join(mediaRoot, "Podcast-"));
+  try {
+    let offsetMs = 0;
+    for (const [i, file] of files.entries()) {
+      const incoming = await extractExchange(
+        file,
+        path.join(root, String(i + 1)),
+        ffprobe,
+        (done, total) => progress(done, total, i + 1, files.length),
+        limits,
+      ).catch((error) => {
+        throw Error(path.basename(file) + " — " + error.message);
+      });
+      const durationMs = Math.round(Timeline.total(incoming.clips) * 1000);
+      const shift = (local) =>
+        start + (offsetMs + Math.round(local * 1000)) / 1000;
+      for (const clip of incoming.clips) {
+        clip.start = shift(clip.start);
+        if (clip.track === 0) clip.track = voice;
+      }
+      for (const marker of incoming.markers) marker.time = shift(marker.time);
+      project.media.push(...incoming.media);
+      project.clips.push(...incoming.clips);
+      project.markers.push(...incoming.markers);
+      offsetMs += durationMs;
+      if (
+        project.media.length > 1000 ||
+        project.markers.length > 1000 ||
+        start + offsetMs / 1000 > 604800
+      )
+        throw Error("Il montaggio supererebbe i limiti del progetto.");
+    }
+    return { project: Timeline.validate(project), start };
+  } catch (error) {
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 3 });
+    throw error;
+  }
+}
+
+module.exports = { importExchange, appendExchanges };

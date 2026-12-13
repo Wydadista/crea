@@ -1,21 +1,36 @@
-# Da /akhbar a AKhbar Studio 0.5.3
+# Da /akhbar a AKhbar Studio 0.5.4
 
-1. Chiedi a `/akhbar` il pacchetto ZIP in formato `akhbar-exchange-v1`, con `timeline.json` alla radice.
-2. In Studio scegli **File → Importa progetto ChatGPT Work…** e apri lo ZIP direttamente. Se il progetto attuale ha modifiche da salvare, scegli **Salva**.
-3. Studio crea una cartella nella posizione indicata nelle impostazioni dei progetti e apre il nuovo montaggio. Se il nome esiste già, aggiunge un numero. Puoi riaprirlo da **File → Progetti recenti**.
-4. Controlla il risultato e modifica le clip come in qualsiasi altro montaggio. Per spostare il progetto, copia la cartella che contiene sia il file `.creastudio` sia la sottocartella `Media`.
+Chiedi a `/akhbar` il pacchetto ZIP in formato `akhbar-exchange-v1`, con `timeline.json` alla radice. Lascialo compresso. Nel menu **File**, sotto **ChatGPT Work**, trovi due comandi.
 
-L'audio montato occupa la traccia 1. Le immagini sono clip sulla traccia 2. Il progetto è Full HD 1920 × 1080. Un segnalibro identifica l'inizio di ciascuna notizia. La skill prepara le immagini complete di titolo e fonte. Le scritte già presenti nei PNG restano parte delle immagini. L'importazione è locale e non richiede chiavi API.
+## Aggiungi ZIP alla timeline…
+
+1. Seleziona lo ZIP della notizia. Puoi anche selezionarne più di uno tenendo premuto Ctrl. Studio li dispone in ordine di nome, per esempio `1.zip`, `2.zip`, `10.zip`.
+2. Studio inserisce il nuovo materiale subito dopo la fine dell'ultima clip su tutte le tracce, anche se il cursore si trovava altrove. Il cursore si posiziona all'inizio della prima aggiunta. Premi Spazio per controllarla.
+3. Puoi aggiungere altri ZIP nello stesso progetto, anche partendo da una timeline vuota. Con **Ctrl+Z** annulli l'ultima aggiunta completa. Con **Ctrl+S** salvi il montaggio.
+
+Studio mantiene il formato, le clip e i segnalibri del progetto aperto, comprese le modifiche ancora da salvare. Se un pacchetto è incompleto, l'intera selezione viene rifiutata prima di modificare la timeline.
+
+## Apri ZIP come nuovo progetto…
+
+Usalo per iniziare una puntata separata a partire da un solo ZIP. Se ci sono modifiche da conservare, scegli **Salva** quando richiesto. Studio crea una cartella nella posizione indicata nelle impostazioni dei progetti e apre il nuovo montaggio Full HD 1920 × 1080. Se il nome esiste già, aggiunge un numero. Puoi riaprirlo da **File → Progetti recenti**.
+
+## Materiali e segnalibri
+
+L'audio montato occupa la traccia 1 e le immagini la traccia 2. Se la traccia 1 è silenziata, Studio usa un'altra traccia audio disponibile. Un segnalibro identifica l'inizio di ciascuna notizia. La skill prepara le immagini complete di titolo e fonte. Le scritte già presenti nei PNG restano parte delle immagini. L'importazione è locale e non richiede chiavi API.
+
+Dopo il salvataggio, puoi spostare il progetto copiando la cartella che contiene sia il file `.creastudio` sia la sottocartella `Media`. Con il comando di aggiunta, i materiali estratti rimangono su disco anche se annulli la modifica. Se il montaggio è ancora senza nome, Studio li conserva nella cartella `Importazioni` dei progetti e li copia con i media al salvataggio.
 
 ## Prova rapida
 
-Apri [esempi/Prova-50s.zip](esempi/Prova-50s.zip) con il nuovo comando. Il progetto di prova usa soltanto colori pieni e toni sintetici. Porta il cursore a 49 secondi e premi Spazio a volume basso.
+Parti da una timeline vuota e scegli **Aggiungi ZIP alla timeline…**. Seleziona [esempi/Prova-50s.zip](esempi/Prova-50s.zip). Il progetto di prova usa soltanto colori pieni e toni sintetici. Porta il cursore a 49 secondi e premi Spazio a volume basso.
 
 | Tempo | Immagine | Audio |
 |---|---|---|
 | Da 0 a 50 s | Rosso | 440 Hz |
 | Da 50 a 50,64 s | Verde | 440 Hz |
 | Da 50,64 a 51,84 s | Blu | 880 Hz |
+
+Aggiungi lo stesso ZIP una seconda volta. La prima parte resta al suo posto e la seconda inizia a 51,84 secondi. La durata totale è 1 minuto e 43,68 secondi. Premi **Ctrl+Z** per tornare alla prima parte.
 
 ## Come preparare un pacchetto compatibile
 

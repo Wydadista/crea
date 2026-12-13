@@ -125,7 +125,7 @@ async function atomic(file, data) {
 const recoveryPath = () =>
   path.join(app.getPath("userData"), "recovery.creastudio");
 const { inspectMedia } = require("./inspect-media");
-const { importExchange } = require("./exchange");
+const { importExchange, appendExchanges } = require("./exchange");
 const inspect = (file) => inspectMedia(binaries.ffprobe, file);
 app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler(
@@ -737,18 +737,25 @@ async function activateProject(file, data) {
   savedProject = JSON.stringify(data);
   return data;
 }
-ipcMain.handle("import-exchange", async (event) => {
+ipcMain.handle("import-exchange", async (event, current) => {
   const result = await dialog.showOpenDialog(win, {
-    title: "Importa progetto ChatGPT Work",
-    properties: ["openFile"],
+    title: current ? "Aggiungi ZIP alla timeline in ordine di nome" : "Importa progetto ChatGPT Work",
+    properties: current ? ["openFile", "multiSelections"] : ["openFile"],
     filters: [{ name: "Progetto /akhbar", extensions: ["zip"] }],
   });
-  if (result.canceled) return null;
+  if (result.canceled || !result.filePaths.length) return null;
+  const { projects } = await preferences();
+  const progress = (done, total, index = 1, count = 1) =>
+    event.sender.send("exchange-progress", { done, total, index, count });
+  if (current) {
+    // Keep the existing project path, saved snapshot and recovery file untouched.
+    const mediaRoot = projectPath
+      ? path.join(path.dirname(projectPath), "Media")
+      : path.join(projects, "Importazioni");
+    return appendExchanges(result.filePaths, current, mediaRoot, binaries.ffprobe, progress);
+  }
   const { file, project } = await importExchange(
-    result.filePaths[0],
-    (await preferences()).projects,
-    binaries.ffprobe,
-    (done, total) => event.sender.send("exchange-progress", { done, total }),
+    result.filePaths[0], projects, binaries.ffprobe, progress,
   );
   return activateProject(file, project);
 });

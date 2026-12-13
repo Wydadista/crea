@@ -4,6 +4,9 @@ const fs = require("node:fs/promises"),
   path = require("node:path");
 const T = require("./model");
 const { audioFilters, volumeFilter } = require("./audio");
+// FFmpeg -ss accepts decimal seconds, not scientific notation. A frame boundary
+// minus a clip start can leave a tiny positive residue even for a zero seek.
+const seekSeconds = (seconds) => seconds.toFixed(6);
 function maskedEffect(filters, effect, name, id) {
   if (effect.shape !== "circle") return name;
   const masked = `mask${id}`;
@@ -314,7 +317,7 @@ async function renderProject(
                 "error",
                 "-nostdin",
                 "-ss",
-                String(c.in),
+                seekSeconds(c.in),
                 "-hwaccel",
                 "cuda",
                 "-hwaccel_output_format",
@@ -350,7 +353,7 @@ async function renderProject(
         const args = [
           "-y",
           "-ss",
-          String(c.in),
+          seekSeconds(c.in),
           // Keep the frame held at the cut, including sparse screen recordings.
           "-noaccurate_seek",
           ...(cuda
@@ -440,7 +443,7 @@ async function renderProject(
       const args = [
         "-y",
         "-ss",
-        String(offset),
+        seekSeconds(offset),
         "-noaccurate_seek",
         "-i",
         m.path,
@@ -526,7 +529,7 @@ async function renderProject(
           offset = Math.max(c.in, T.sourceTime(c, start));
         args.push(
           "-ss",
-          String(offset),
+          seekSeconds(offset),
           "-noaccurate_seek",
           "-threads",
           String(Math.min(2, enc.threadBudget())),
@@ -851,7 +854,7 @@ async function renderProject(
           // The output video/audio filters enforce the selected duration.
           args.push(
             "-ss",
-            String(offset),
+            seekSeconds(offset),
             ...(m.kind === "video"
               ? ["-noaccurate_seek"]
               : ["-t", String(d * speed + 0.1)]),
