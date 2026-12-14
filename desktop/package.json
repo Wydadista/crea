@@ -1,6 +1,6 @@
 {
   "name": "akhbar-studio",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "description": "Editor video desktop semplice con timeline e registrazione schermo",
   "author": "AKhbar studio",
   "main": "src/main.js",
@@ -13,6 +13,7 @@
     "prebuild:win": "node scripts/prepare-windows.cjs && node --use-env-proxy scripts/prepare-deepfilter.cjs win32",
     "bundle:release": "node scripts/bundle-release.cjs",
     "build:release": "npm run build:win && npm run bundle:release",
+    "test:mp3": "node test/mp3-ui.cjs",
     "test:exchange": "node test/exchange-ui.cjs",
     "test:akhbar": "node test/akhbar-ui.cjs",
     "test:scrub": "node test/scrub-ui.cjs",

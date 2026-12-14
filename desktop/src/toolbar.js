@@ -24,6 +24,10 @@ recordingControls.onState((s) => {
   preview.hidden = !preview.hasAttribute("src");
   $("start").disabled = !!busy;
   $("settings").disabled = !!busy;
+  $("mp3").disabled = !!busy || !!s.overdub;
+  $("mp3").setAttribute("aria-pressed", String(!!s.mp3));
+  $("audio-status").hidden = !s.mp3;
+  $("start").textContent = s.mp3 ? "Inizia registrazione MP3" : "Inizia registrazione";
   $("level").style.transform = `scaleX(${s.paused ? 0 : s.level || 0})`;
   $("peak").style.left =
     Math.max(0, Math.min(100, (((s.peakHoldDb ?? -60) + 60) / 60) * 100)) + "%";
@@ -37,6 +41,7 @@ for (const [id, action] of [
   ["pause", "pause"],
   ["stop", "stop"],
   ["settings", "settings"],
+  ["mp3", "toggle-mp3"],
   ["discard", "discard"],
   ["restart", "restart"],
 ])

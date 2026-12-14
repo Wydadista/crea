@@ -3312,7 +3312,7 @@ try {
 } catch {}
 function saveRecordingPrefs() {
   for (const id of recordFields)
-    if ($(id).value !== "missing")
+    if ($(id).value !== "missing" && (id !== "captureSource" || $(id).value))
       recordingPrefs[id] =
         $(id).type === "checkbox" ? $(id).checked : $(id).value;
   const opt = $("microphoneDevice").selectedOptions[0];
@@ -3510,6 +3510,16 @@ $("recordQuality").oninput = () => {
 async function showRecording(open = true) {
   if (recorder || finishing)
     return toast("Registrazione o salvataggio in corso.");
+  if (open) await refreshRecordingSources();
+  else $("captureSource").replaceChildren();
+  const windows = (await studio.platform()) === "win32";
+  $("systemAudio").disabled = !windows;
+  if (!windows) $("systemAudio").checked = false;
+  await microphones();
+  $("recordQualityValue").textContent = $("recordQuality").value + "%";
+  if (open) $("recordDialog").showModal();
+}
+async function refreshRecordingSources() {
   const sources = await studio.sources();
 
   $("captureSource").replaceChildren();
@@ -3524,40 +3534,36 @@ async function showRecording(open = true) {
     )
   )
     $("captureSource").value = recordingPrefs.captureSource;
-  const windows = (await studio.platform()) === "win32";
-  $("systemAudio").disabled = !windows;
-  if (!windows) $("systemAudio").checked = false;
-  await microphones();
-  $("recordQualityValue").textContent = $("recordQuality").value + "%";
-  if (open) $("recordDialog").showModal();
 }
 $("recordBtn").onclick = safe(showRecording);
 $("railRecord").onclick = safe(showRecording);
 $("startRecording").onclick = safe(async () => {
+  const audioOnly = mp3Only || !!overdub;
   if (
-    !$("recordFps").checkValidity() ||
+    (!audioOnly && !$("recordFps").checkValidity()) ||
     !$("recordAudioBitrate").checkValidity()
   )
     return toast("Controlla FPS e bitrate audio.");
   if (
-    ($("microphone").checked || overdub) &&
+    ($("microphone").checked || audioOnly) &&
     $("microphoneDevice").value === "missing"
   )
     return toast("Scegli un microfono disponibile prima di registrare.");
+  if (!audioOnly && !$("captureSource").value) await refreshRecordingSources();
   saveRecordingPrefs();
   $("startRecording").disabled = true;
   try {
     const settings = {
-        audioOnly: !!overdub,
-        format: $("recordFormat").value,
+        audioOnly,
+        format: overdub ? "wav" : mp3Only ? "mp3" : $("recordFormat").value,
         height: Number($("recordHeight").value),
         fps: Number($("recordFps").value),
         quality: Number($("recordQuality").value),
         profile: $("recordProfile").value,
         audioBitrate: Number($("recordAudioBitrate").value),
       },
-      system = $("systemAudio").checked;
-    await studio.chooseSource({
+      system = !audioOnly && $("systemAudio").checked;
+    if (!audioOnly) await studio.chooseSource({
       id: $("captureSource").value,
       systemAudio: system,
     });
@@ -3759,9 +3765,11 @@ $("startRecording").onclick = safe(async () => {
       try {
         chosenRecorder = new MediaRecorder(mixed, {
           mimeType: mime,
-          videoBitsPerSecond: bitrate,
           audioBitsPerSecond: settings.audioBitrate * 1000,
-          videoKeyFrameIntervalDuration: 2000,
+          ...(!audioOnly && {
+            videoBitsPerSecond: bitrate,
+            videoKeyFrameIntervalDuration: 2000,
+          }),
         });
         settings.mime = mime;
         break;
@@ -3823,6 +3831,7 @@ $("startRecording").onclick = safe(async () => {
           }
           checkpoint();
           project.media.push(m);
+          if (settings.format === "mp3") $("railMedia").click();
           renderLibrary();
           requestWave(m);
           if (overdub) {
@@ -3889,7 +3898,7 @@ $("startRecording").onclick = safe(async () => {
       }, $("recordCaptureFallback"));
     }
     $("recordingTime").textContent =
-      "● " + settings.format.toUpperCase() + " · " + settings.fps + " FPS";
+      "● " + settings.format.toUpperCase() + (audioOnly ? "" : " · " + settings.fps + " FPS");
     const meter = new MicMeter.Envelope(),
       samples = micAnalysers.length
         ? micAnalysers.map((a) => new Float32Array(a.fftSize))
@@ -3907,7 +3916,8 @@ $("startRecording").onclick = safe(async () => {
         state = { ...meter.sample(samples, now), micActive: !!micAnalyser },
         label = fmt(elapsedRecording());
       $("recordVideoWarning").hidden = !videoStalled;
-      $("recordingTime").textContent = (paused ? "Ⅱ PAUSA · " : "● ") + label;
+      $("recordingTime").textContent = (paused ? "Ⅱ PAUSA · " : "● ") +
+        (settings.format === "mp3" ? "MP3 · " : "") + label;
       $("recordingBar").classList.toggle("paused", paused);
       $("pauseRecording").textContent = paused ? "Riprendi" : "Pausa";
       MicMeter.paint(

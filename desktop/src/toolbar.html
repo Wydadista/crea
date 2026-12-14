@@ -68,6 +68,16 @@
         color: #14220d;
         font-weight: 600;
       }
+      #mp3[aria-pressed="true"] {
+        background: #b4ed70;
+        border-color: #b4ed70;
+        color: #14220d;
+        font-weight: 600;
+      }
+      #audio-status {
+        color: #b4ed70;
+        font-size: 11px;
+      }
       #stop {
         background: #b73340;
       }
@@ -145,6 +155,7 @@
       }
       .compact label,
       .compact #start,
+      .compact #mp3,
       .compact #settings {
         display: none;
       }
@@ -187,6 +198,7 @@
     </div>
     <div id="capture-status">
       <span id="state">00:00</span>
+      <span id="audio-status" hidden>♫ MP3</span>
       <span id="video-warning" role="status" hidden title="Scorri o muovi la finestra per verificare la cattura">Video fermo</span>
     </div>
     <img id="capture-preview" alt="Anteprima della cattura" hidden />
@@ -194,6 +206,7 @@
     ><button id="pause" title="Pausa" aria-label="Pausa" disabled>⏸</button
     ><button id="stop" title="Ferma e salva" aria-label="Ferma e salva" disabled>Stop</button
     ><button id="settings">Impostazioni</button
+    ><button id="mp3" aria-pressed="false" title="Registra solo il microfono in MP3, senza schermo né audio di sistema">♫ Solo MP3</button
     ><button id="restart" title="Scarta e ricomincia" aria-label="Scarta e ricomincia" disabled>↻</button
     ><button id="discard" title="Scarta registrazione" aria-label="Scarta registrazione" disabled>Scarta</button>
     <div id="window-controls">

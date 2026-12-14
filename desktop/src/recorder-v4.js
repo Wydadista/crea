@@ -1,5 +1,6 @@
 "use strict";
-let discardCurrent = false,
+let mp3Only = false,
+  discardCurrent = false,
   recorderOpen = false,
   recordingCountdown = false,
   countdownCancel = false,
@@ -73,6 +74,7 @@ async function recorderReady() {
   if (closeRecorderAfter) {
     closeRecorderAfter = false;
     recorderOpen = false;
+    mp3Only = false;
     stopIdleMonitor();
     await studio.closeRecorder();
     return;
@@ -85,6 +87,8 @@ async function recorderReady() {
   if (recorderOpen) {
     await studio.recordingToolbar({
       active: false,
+      mp3: mp3Only && !overdub,
+      overdub: !!overdub,
       finishing: false,
       countdown: 0,
       paused: false,
@@ -187,7 +191,14 @@ studio.onRecordingControl((action) =>
     const type = typeof action === "string" ? action : action.type;
     if (type === "closed") {
       recorderOpen = false;
+      mp3Only = false;
       stopIdleMonitor();
+      return;
+    }
+    if (type === "toggle-mp3") {
+      if (recorder || finishing || recordingCountdown || recorderStarting || overdub) return;
+      mp3Only = !mp3Only;
+      await studio.recordingToolbar({ mp3: mp3Only });
       return;
     }
     if (type === "settings") {

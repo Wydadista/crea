@@ -30,7 +30,7 @@ async function reserveRecording(dir, name, extension, minimum = 1) {
   // Existing files are the durable counter, including after application restarts.
   let next = Math.max(1, minimum);
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const re = new RegExp("^" + escaped + "-(\\d+)\\.(mp4|webm|wav)$", "i");
+  const re = new RegExp("^" + escaped + "-(\\d+)\\.(mp4|webm|wav|mp3)$", "i");
   for (const entry of await fs.readdir(dir)) {
     const m = entry.match(re);
     if (m) next = Math.max(next, Number(m[1]) + 1);

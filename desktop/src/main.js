@@ -251,12 +251,11 @@ ipcMain.handle("sources", async () =>
   (
     await desktopCapturer.getSources({
       types: ["screen", "window"],
-      thumbnailSize: { width: 240, height: 135 },
+      thumbnailSize: { width: 0, height: 0 },
     })
   ).map((s) => ({
     id: s.id,
     name: s.name,
-    thumbnail: s.thumbnail.toDataURL(),
   })),
 );
 ipcMain.handle("choose-source", (_e, value) => {
@@ -266,14 +265,15 @@ ipcMain.handle("platform", () => process.platform);
 ipcMain.handle("app-version", () => app.getVersion());
 let recordingFile = null;
 ipcMain.handle("recording-begin", async (_e, settings) => {
-  encoding(settings);
+  if (!settings.audioOnly) encoding(settings);
   if (
     !Number.isInteger(settings.audioBitrate) ||
     settings.audioBitrate < 32 ||
     settings.audioBitrate > 320
   )
     throw Error("Bitrate audio: 32–320 kbps");
-  if (!["mp4", "webm"].includes(settings.format))
+  const formats = settings.audioOnly ? ["mp3", "wav"] : ["mp4", "webm"];
+  if (!formats.includes(settings.format))
     throw Error("Formato registrazione non valido");
   if (recordingFile) throw Error("Registrazione già attiva");
   const prefs = await preferences();
@@ -284,7 +284,7 @@ ipcMain.handle("recording-begin", async (_e, settings) => {
   const output = await reserveRecording(
     folder,
     name,
-    settings.audioOnly ? "wav" : settings.format,
+    settings.format,
     counters[name] || 1,
   );
   counters[name] = Number(path.basename(output).match(/-(\d+)\.[^.]+$/)[1]) + 1;
@@ -450,6 +450,7 @@ ipcMain.on("recording-control", (event, action) => {
       "discard",
       "restart",
       "settings",
+      "toggle-mp3",
       "name",
     ].includes(typeof action === "string" ? action : action?.type)
   ) {

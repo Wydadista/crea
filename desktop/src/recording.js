@@ -108,7 +108,7 @@ class Recording {
     }
     const finalized = path.join(
       this.dir,
-      this.settings.audioOnly ? "final.wav" : `final.${this.settings.format}`,
+      `final.${this.settings.format}`,
     );
     const args = [
       "-v",
@@ -121,7 +121,10 @@ class Recording {
       "-i",
       this.live || this.input,
     ];
-    if (this.settings.audioOnly)
+    if (this.settings.audioOnly && this.settings.format === "mp3")
+      args.push("-map", "0:a:0", "-vn", "-c:a", "libmp3lame", "-b:a",
+        `${this.settings.audioBitrate}k`, "-write_xing", "1");
+    else if (this.settings.audioOnly)
       args.push("-vn", "-c:a", "pcm_s16le", "-ac", "2");
     else if (this.settings.format === "mp4")
       args.push(
