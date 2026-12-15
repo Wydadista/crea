@@ -145,6 +145,8 @@ function assemble(tracks, media) {
   Timeline.addTrack(project);
   project.canvasSize = { width: 1920, height: 1080 };
   project.media = [...media.values()];
+  project.news = [];
+  for (const m of project.media) m.zipAsset = true;
   project.markers = [];
   function insert(name, track, start, duration) {
     const clip = {
@@ -161,6 +163,7 @@ function assemble(tracks, media) {
     return clip;
   }
   for (const track of tracks) {
+    const first = project.clips.length;
     const audio = media.get(track.audio);
     // MP3 container duration includes encoder padding. Keep the decoded timeline.
     if (Math.abs(audio.duration * 1000 - track.duration_ms) > 150)
@@ -197,6 +200,12 @@ function assemble(tracks, media) {
         track.offset_ms + frame.start_ms,
         frame.end_ms - frame.start_ms,
       );
+    const r = { id: randomUUID(), title, created: Date.now() };
+    project.news.push(r);
+    project.markers.at(-1).story = r.id;
+    clip.voiceNews = true;
+    for (const c of project.clips.slice(first)) c.story = r.id;
+    require("./news").capture(project, r);
   }
   return Timeline.validate(project);
 }
@@ -333,7 +342,10 @@ async function appendExchanges(
         clip.start = shift(clip.start);
         if (clip.track === 0) clip.track = voice;
       }
+      for (const r of incoming.news) require("./news").capture(incoming, r);
       for (const marker of incoming.markers) marker.time = shift(marker.time);
+      if (!project.news?.length) project.newsStart = start;
+      (project.news ??= []).push(...incoming.news);
       project.media.push(...incoming.media);
       project.clips.push(...incoming.clips);
       project.markers.push(...incoming.markers);

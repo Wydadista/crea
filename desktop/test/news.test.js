@@ -1,0 +1,132 @@
+const test = require("node:test"),
+  assert = require("node:assert/strict"),
+  T = require("../src/model"),
+  N = require("../src/news");
+function make(count = 3) {
+  const p = T.empty();
+  T.addTrack(p);
+  p.news = [];
+  p.markers = [];
+  for (let i = 0; i < count; i++) {
+    const r = { id: "n" + i, title: i ? "Notizia " + i : "أخبار" };
+    p.news.push(r);
+    for (const [kind, start, d] of [
+      ["audio", 0, 10],
+      ["image", 0, 3],
+      ["image", 3, 7],
+    ]) {
+      const id = r.id + kind + start;
+      p.media.push({ id, kind, name: id, path: id, duration: 10 });
+      p.clips.push({
+        id,
+        mediaId: id,
+        story: r.id,
+        voiceNews: kind === "audio",
+        track: kind === "audio" ? 0 : 1,
+        start: i * 10 + start,
+        in: 0,
+        out: d,
+        volume: 1,
+        speed: 1,
+      });
+    }
+    N.capture(p, r);
+  }
+  return p;
+}
+function stinger(p, k, d) {
+  const base = make(1);
+  for (const c of base.clips) {
+    delete c.story;
+    delete c.voiceNews;
+    c.start *= d / 10;
+    c.out *= d / 10;
+    if (!c.track) c.out += 0.25;
+  }
+  N.assign(
+    p,
+    k,
+    T.makeStinger(
+      base,
+      base.clips.map((c) => c.id),
+      k,
+    ),
+  );
+}
+for (const count of [1, 2, 3, 4, 10])
+  test("alternanza e chiusura normale · " + count, () => {
+    const p = make(count);
+    stinger(p, "long", 2);
+    stinger(p, "normal", 1);
+    N.schedule(p);
+    assert.deepEqual(
+      p.clips
+        .filter((c) => c.broadcast && c.in === 0 && c.out % 1 === 0.25)
+        .map((c) => c.broadcast),
+      Array.from({ length: count }, (_, i) =>
+        i === count - 1 || i % 2 ? "normal" : "long",
+      ),
+    );
+    assert.ok(T.canPlace([], p.clips));
+    T.validate(p);
+    const t = T.total(p.clips);
+    N.schedule(p);
+    assert.equal(T.total(p.clips), t);
+  });
+test("riordino, capitoli, reinserimento, titolo e adattamento", () => {
+  const p = make(10),
+    a = N.rows(p);
+  a.splice(1, 0, a.splice(7, 1)[0]);
+  N.schedule(p, a);
+  assert.equal(N.rows(p)[1].id, "n7");
+  assert.match(N.chapters(p), /^00:00 أخبار\n00:10 Notizia 7/);
+  const r = a[1];
+  N.title(p, r);
+  N.fit(p, r, "even");
+  assert.deepEqual(
+    N.clips(p, r).map((c) => c.out),
+    [10, 5, 5, 10],
+  );
+  N.capture(p, r);
+  p.clips = p.clips.filter((c) => c.story !== r.id);
+  N.schedule(p);
+  assert.equal(T.total(p.clips), 90);
+  N.restore(p, r);
+  N.schedule(p);
+  T.validate(p);
+  assert.equal(N.clips(p, r).length, 4);
+  assert.deepEqual(N.check(p), []);
+  p.clips = p.clips.filter((c) => c.id !== "n7image0");
+  assert.ok(N.check(p).some(([, x]) => x.includes("senza immagini")));
+});
+test("terzo manuale, sigle, logo e musica con attenuazione", () => {
+  const p = make();
+  for (const k of ["intro", "extra", "normal", "outro"]) stinger(p, k, 1);
+  p.news[0].after = "extra";
+  p.show.music = "n0audio0";
+  p.show.logo = "n0image0";
+  N.schedule(p);
+  T.validate(p);
+  assert.ok(T.canPlace([], p.clips));
+  assert.ok(p.clips.some((c) => c.broadcast === "extra"));
+  assert.ok(
+    p.clips.some(
+      (c) =>
+        c.broadcast === "music" && c.volumePoints.some((v) => v.value === 0.07),
+    ),
+  );
+  assert.equal(
+    p.clips.find((c) => c.broadcast === "logo").out,
+    T.total(p.clips),
+  );
+});
+test("taglio della voce ridistribuisce le foto solo se richiesto", () => {
+  const p = make(2);
+  p.news[0].fit = "ratio";
+  const old = structuredClone(p);
+  p.clips[0].out = 5;
+  N.adapt(p, old);
+  assert.equal(p.clips[1].out, 1.5);
+  assert.equal(p.clips[2].out, 3.5);
+  assert.equal(p.clips[3].start, 5);
+});

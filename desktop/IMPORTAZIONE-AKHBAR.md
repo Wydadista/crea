@@ -1,3 +1,5 @@
+Vedi anche [Raccolta ZIP e scaletta dalla 0.6.0](SCALETTA.md).
+
 # Da /akhbar a AKhbar Studio 0.5.4
 
 Chiedi a `/akhbar` il pacchetto ZIP in formato `akhbar-exchange-v1`, con `timeline.json` alla radice. Lascialo compresso. Nel menu **File**, sotto **ChatGPT Work**, trovi due comandi.

@@ -24,6 +24,7 @@ const { fixture, writeZip } = require("./exchange-fixture.cjs");
     });
     const page = await app.firstWindow();
     const errors = [];
+    page.on("pageerror", (e) => console.error(e.message));
     page.on("pageerror", (e) => errors.push(e.message));
     page.setDefaultTimeout(15000);
     await page.evaluate(
@@ -50,7 +51,7 @@ const { fixture, writeZip } = require("./exchange-fixture.cjs");
     await page.waitForFunction(() => project.clips.length === 5);
     await ready();
     assert.equal(await page.locator("#projectTitle").textContent(), "Notizie");
-    assert.equal(await page.locator("#mediaList .media-card").count(), 5);
+    assert.equal(await page.locator("#mediaList .media-card").count(), 0);
     assert.equal(await page.locator(".clip").count(), 5);
     assert.equal(await page.evaluate(() => isProjectDirty()), false);
     const saved = await page.evaluate(
@@ -178,6 +179,90 @@ const { fixture, writeZip } = require("./exchange-fixture.cjs");
     await menu("fileOpen");
     await ready();
     assert.equal(await page.locator(".clip").count(), 10);
+    await choose(demo);
+    await page.click("#railZip");
+    await page.click("#zipPanel .import");
+    await ready();
+    assert.equal(await page.locator(".zipCard").count(), 6);
+    await page
+      .locator(".zipCard")
+      .first()
+      .getByText("▶", { exact: true })
+      .click();
+    await page.waitForFunction(
+      () => document.querySelector(".newsDialog audio")?.readyState >= 1,
+    );
+    await page.locator(".newsDialog button").click();
+    assert.equal(await page.evaluate(() => project.clips.length), 10);
+    await page.getByText("Aggiungi tutte", { exact: true }).click();
+    await page.waitForFunction(() => project.clips.length === 15);
+    await page.getByText("Scaletta", { exact: true }).click();
+    await page.getByText("Compatta", { exact: true }).first().click();
+    await page.waitForFunction(
+      () => document.querySelectorAll(".clip").length === 6,
+    );
+    await page.locator(".clip").first().dblclick();
+    await page.waitForFunction(
+      () => document.querySelectorAll(".clip").length > 6,
+    );
+    await page.getByText("Compatta", { exact: true }).first().click();
+    const initial = await page.evaluate(() => News.rows(project)[0].id);
+    await page
+      .locator(".zipCard")
+      .first()
+      .getByText("↓", { exact: true })
+      .click();
+    await page.waitForFunction(
+      (id) => News.rows(project)[1].id === id,
+      initial,
+    );
+    await page.locator(".zipCard").first().getByText("Escludi").click();
+    await page.waitForFunction(() => News.rows(project).length === 5);
+    await page.locator(".zipCard").getByText("Ripristina").click();
+    await page.waitForFunction(() => News.rows(project).length === 6);
+    await page.getByText("Espandi", { exact: true }).first().click();
+    const presets = await page.evaluate(async () => {
+      const stories = News.rows(project).slice(0, 2);
+      return Promise.all(
+        stories.map((r, i) =>
+          studio.saveStinger(
+            project,
+            News.clips(project, r).map((c) => c.id),
+            i ? "Normale" : "Lungo",
+          ),
+        ),
+      );
+    });
+    await page.getByText("⚙ Sigle e separatori", { exact: true }).click();
+    for (const [i, id] of presets.entries())
+      await page
+        .locator(".newsDialog select")
+        .nth(i + 1)
+        .selectOption(id);
+    await page.locator(".newsDialog input").last().check();
+    await page.getByText("Applica alla scaletta").click();
+    await page.waitForFunction(
+      () => project.clips.filter((c) => c.newsTitle).length === 6,
+    );
+    assert.deepEqual(
+      await page.evaluate(() => [
+        ...new Map(
+          project.clips
+            .filter((c) => c.broadcast)
+            .map((c) => [c.stingerId, c.broadcast]),
+        ).values(),
+      ]),
+      ["long", "normal", "long", "normal", "long", "normal"],
+    );
+    await page.getByText("Uniforma voce", { exact: true }).click();
+    await page.waitForFunction(() => project.clips.some((c) => c.originalMix));
+    await page.getByText("Ascolta originale", { exact: true }).click();
+    await page.waitForFunction(() => !project.clips.some((c) => c.originalMix));
+    await page.getByText("Controlla progetto", { exact: true }).first().click();
+    await page.waitForFunction(() =>
+      document.querySelector(".newsDialog p")?.textContent.includes("avvisi"),
+    );
+    await page.locator(".newsDialog button").first().click();
     assert.deepEqual(errors, []);
     console.log(
       "Electron: open, append, batch, undo/redo, cancel, invalid ZIP, retain edits and reopen without ZIP OK",

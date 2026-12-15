@@ -1617,6 +1617,56 @@
         p.clips.length > 1000
       )
         throw Error("Progetto non valido");
+      if (p.news !== undefined) {
+        if (
+          !Array.isArray(p.news) ||
+          p.news.length > 1000 ||
+          new Set(p.news.map((r) => r?.id)).size !== p.news.length ||
+          p.news.some(
+            (r) =>
+              !r ||
+              typeof r.id !== "string" ||
+              !r.id ||
+              typeof r.title !== "string" ||
+              !r.title.trim() ||
+              r.title.length > 200 ||
+              !Array.isArray(r.saved) ||
+              !r.saved.length ||
+              r.saved.length > 5000 ||
+              r.saved.some(
+                (c) =>
+                  !c ||
+                  c.story !== r.id ||
+                  !n(c.start, 0, 604800) ||
+                  !Number.isInteger(c.track) ||
+                  !n(c.track, 0, api.MAX_TRACKS - 1) ||
+                  !n(api.duration(c), 0.00001, 604800),
+              ),
+          )
+        )
+          throw Error("Raccolta notizie non valida");
+      }
+      if (p.show !== undefined) {
+        if (!p.show || typeof p.show !== "object" || Array.isArray(p.show))
+          throw Error("Configurazione regia non valida");
+        for (const key of ["intro", "long", "normal", "extra", "outro"]) {
+          const preset = p.show[key];
+          if (
+            preset &&
+            (!Array.isArray(preset.clips) ||
+              !preset.clips.length ||
+              preset.clips.length > 5000 ||
+              !n(preset.duration, 0.001, 604800) ||
+              preset.clips.some(
+                (c) =>
+                  !c ||
+                  !Number.isInteger(c.track) ||
+                  !n(c.track, 0, api.MAX_TRACKS - 1),
+              ))
+          )
+            throw Error("Stacchetto della scaletta non valido");
+        }
+      }
       if (p.markers !== undefined) {
         const ids = new Set();
         if (!Array.isArray(p.markers) || p.markers.length > 1000)

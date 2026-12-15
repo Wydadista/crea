@@ -277,3 +277,44 @@ test("append to an empty timeline works and invalid batches roll back all media"
   assert.deepEqual(await fs.readdir(root, { recursive: true }), files);
   assert.deepEqual(p, before);
 });
+
+test("Scaletta: esporta MP4 dopo riordino, due stacchetti, logo e sottofondo", async (t) => {
+  const N = require("../src/news");
+  const { projects, load } = await setup(t, 1000);
+  const { project: p } = await load();
+  for (const [i, role] of ["long", "normal"].entries()) {
+    const cs = N.clips(p, p.news[i]);
+    N.assign(
+      p,
+      role,
+      T.makeStinger(
+        p,
+        cs.map((c) => c.id),
+        role,
+      ),
+    );
+  }
+  p.show.logo = p.clips[1].mediaId;
+  p.show.music = p.clips[0].mediaId;
+  N.schedule(p, N.rows(p).reverse());
+  T.validate(p);
+  const file = path.join(projects, "scaletta.mp4");
+  await renderProject(
+    p,
+    file,
+    { height: 720, fps: 25, quality: "small" },
+    binaries,
+  );
+  const { stdout } = await run(binaries.ffprobe, [
+    "-v",
+    "error",
+    "-show_streams",
+    "-of",
+    "json",
+    file,
+  ]);
+  const streams = JSON.parse(stdout).streams;
+  assert.equal(streams.length, 2);
+  for (const stream of streams)
+    assert.ok(Math.abs(Number(stream.duration) - 5.68) < 0.08);
+});

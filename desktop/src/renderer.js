@@ -417,7 +417,7 @@ function renderLibrary() {
   $("mediaColumnsMinus").disabled = mediaColumns <= 1;
   list.replaceChildren();
   const actual = project.media.filter(
-    (m) => !["annotation", "effect"].includes(m.kind),
+    (m) => !m.zipAsset && !["annotation", "effect"].includes(m.kind),
   );
   const available = new Set(actual.map((m) => m.id));
   for (const id of selectedMediaIds)
@@ -695,6 +695,7 @@ function renderRuler() {
   }
   ruler.replaceChildren(fragment);
 }
+let lastNewsPress;
 function renderTimeline() {
   const sc = $("timelineScroll"),
     total = Timeline.total(project.clips);
@@ -705,7 +706,7 @@ function renderTimeline() {
     Math.max(sc.clientWidth, (Math.max(total, time) + 20) * scale) + "px";
   renderRuler();
   ensureTrackRows();
-  const blocks = Timeline.groups(project.clips);
+  const blocks = window.NewsUI?.blocks() ?? Timeline.groups(project.clips);
   const joins = new Map();
   const groupIds = new Set(project.clips.map((c) => c.groupId).filter(Boolean));
   for (const id of groupIds)
@@ -758,12 +759,16 @@ function renderTimeline() {
       }
       if (join?.right) node.classList.add("joined-right");
     }
-    if (c.linkId) {
+    if (c.linkId || (c.story && !c.freeNews)) {
       node.classList.add("linked");
       const badge = el(
         "span",
         "link-badge",
-        group ? "🔗 Gruppo" : "🔗 " + c.linkId.slice(0, 4),
+        c.story
+          ? "🔗 Notizia"
+          : group
+            ? "🔗 Gruppo"
+            : "🔗 " + c.linkId.slice(0, 4),
       );
       badge.title = title;
       node.append(badge);
@@ -779,7 +784,7 @@ function renderTimeline() {
         "span",
         "clip-name",
         group
-          ? `▣ Gruppo · ${members.length} clip`
+          ? block.newsTitle || `▣ Gruppo · ${members.length} clip`
           : m.kind === "annotation"
             ? c.annotation.type === "text"
               ? "T " + c.annotation.text
@@ -790,7 +795,22 @@ function renderTimeline() {
     );
     if (members.some((c) => waves.get(c.mediaId)?.pending))
       node.classList.add("wave-pending");
-    node.onpointerdown = (e) => beginClipDrag(e, block);
+    node.onpointerdown = (e) => {
+      if (c.story && e.button === 0) {
+        const now = performance.now();
+        if (
+          lastNewsPress?.id === c.id &&
+          now - lastNewsPress.at < 350 &&
+          Math.abs(e.clientX - lastNewsPress.x) < 5
+        ) {
+          lastNewsPress = null;
+          e.stopPropagation();
+          return NewsUI.toggle(c.story);
+        }
+        lastNewsPress = { id: c.id, at: now, x: e.clientX };
+      }
+      beginClipDrag(e, block);
+    };
     node.oncontextmenu = (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -929,7 +949,11 @@ function beginClipDrag(e, block) {
   if (e.ctrlKey || e.shiftKey) selectIds(ids, true, true);
   else if (!ids.some((id) => selection.has(id))) selectIds(ids);
   if (!selection.size) return;
-  const origin = selected().map((c) => ({ c, start: c.start, track: c.track }));
+  const origin = NewsUI.moving(selected()).map((c) => ({
+    c,
+    start: c.start,
+    track: c.track,
+  }));
   const x = e.clientX,
     y = e.clientY,
     scroll = $("timelineScroll").scrollLeft;
@@ -1004,7 +1028,7 @@ function beginClipDrag(e, block) {
     }));
 
     insertion = null;
-    if (!newTrack && !block.compact) {
+    if (!newTrack && !block.compact && !origin.some((o) => o.c.story)) {
       const remaining = project.clips.filter(
         (c) => !origin.some((o) => o.c.id === c.id),
       );
@@ -1089,6 +1113,19 @@ function beginClipDrag(e, block) {
       if (!e.ctrlKey && !e.shiftKey) selectIds(ids);
       return;
     }
+    if (
+      (block.newsTitle ||
+        (block.members[0].story &&
+          !block.members[0].freeNews &&
+          !valid &&
+          !e.shiftKey &&
+          !e.ctrlKey)) &&
+      NewsUI.reorderAt(
+        block.members[0].story,
+        (ev.clientX - $("ruler").getBoundingClientRect().left) / scale,
+      )
+    )
+      return;
     if (!valid)
       return toast("Posizione non disponibile: le clip sono rimaste ferme.");
     checkpoint();
@@ -1242,6 +1279,7 @@ function trimDrag(e, c, side) {
     let shortened = false;
     try {
       const result = Timeline.trimFamilySegment(before, c.id, c, rippleFamily);
+      if (c.voiceNews) News.adapt(result, before);
       if (JSON.stringify(result) !== JSON.stringify(before)) {
         history.push(JSON.stringify(before));
         future = [];
@@ -1561,12 +1599,14 @@ function properties() {
     $("fontField").hidden = a.type !== "text";
   }
 }
-function edit(mutator) {
+function edit(mutator, moveStory = false) {
   if (!selection.size) return;
   pause();
   const before = clone(project);
   try {
-    for (const c of selected()) mutator(c);
+    for (const c of moveStory ? NewsUI.moving(selected()) : selected())
+      mutator(c);
+    News.adapt(project, before);
     Timeline.validate(project);
     if (JSON.stringify(project) === JSON.stringify(before)) return;
     history.push(JSON.stringify(before));
@@ -1584,7 +1624,7 @@ $("clipStart").onchange = () => {
   edit((c) => {
     c.start += delta;
     delete c.speedHomeTrack;
-  });
+  }, true);
 };
 $("clipTrack").onchange = () => {
   const delta = Number($("clipTrack").value) - first().track;
@@ -1618,6 +1658,7 @@ function changeSpeed(speed) {
   try {
     const ids = [...selection];
     const next = Timeline.retime(project, ids, speed);
+    News.adapt(next, project);
     if (JSON.stringify(next) === JSON.stringify(project)) return true;
     checkpoint();
     project = next;
@@ -1824,6 +1865,14 @@ function split() {
   changed();
 }
 function remove() {
+  const first = selected()[0];
+  if (
+    first?.story &&
+    project.clips.filter((c) => c.story === first.story).length ===
+      selection.size &&
+    selected().every((c) => c.story === first.story)
+  )
+    return safe(() => NewsUI.take(first.story))();
   if (!selection.size) return;
   pause();
   try {
@@ -4922,41 +4971,46 @@ function applyAppendedExchange({ project: next, start }) {
   for (const m of project.media.slice(previousMedia)) requestWave(m);
   updateProjectTitle();
 }
-function importWorkZip(append) {
-  return transitionProject(async () => {
-    const dialog = $("previewPreparation");
-    $("previewPreparationTitle").textContent = append
-      ? "Aggiunta alla timeline"
-      : "Importazione progetto ChatGPT Work";
-    $("previewPreparationPhase").textContent = "Controllo di audio, immagini e tempi…";
-    $("previewPreparationCount").textContent = "Lettura dello ZIP…";
-    $("previewPreparationProgress").value = 0;
-    $("previewPreparationPercent").textContent = "0%";
-    dialog.showModal();
-    let data;
-    try {
-      data = await studio.importExchange(append ? project : null);
-    } catch (error) {
-      await showAppDialog({
-        title: "Importazione non riuscita",
-        message: error.message.replace(/^.*?Error: /, ""),
-        detail: "Il progetto aperto è rimasto invariato.",
-        buttons: ["Chiudi"],
-      });
-      return;
-    } finally {
-      dialog.close();
-    }
-    if (!data) return;
-    previewFocus = null;
-    if (!append || !project.clips.length) {
-      fitTimeline = true;
-      $("timelineScroll").scrollLeft = 0;
-    }
-    if (append) applyAppendedExchange(data);
-    else applyOpened(data);
-    $("railMedia").click();
-  }, { append });
+function importWorkZip(append, libraryOnly = false) {
+  return transitionProject(
+    async () => {
+      const dialog = $("previewPreparation");
+      $("previewPreparationTitle").textContent = append
+        ? "Aggiunta alla timeline"
+        : "Importazione progetto ChatGPT Work";
+      $("previewPreparationPhase").textContent =
+        "Controllo di audio, immagini e tempi…";
+      $("previewPreparationCount").textContent = "Lettura dello ZIP…";
+      $("previewPreparationProgress").value = 0;
+      $("previewPreparationPercent").textContent = "0%";
+      dialog.showModal();
+      let data;
+      try {
+        data = await studio.importExchange(append ? project : null);
+      } catch (error) {
+        await showAppDialog({
+          title: "Importazione non riuscita",
+          message: error.message.replace(/^.*?Error: /, ""),
+          detail: "Il progetto aperto è rimasto invariato.",
+          buttons: ["Chiudi"],
+        });
+        return;
+      } finally {
+        dialog.close();
+      }
+      if (!data) return;
+      previewFocus = null;
+      if (!append || !project.clips.length) {
+        fitTimeline = true;
+        $("timelineScroll").scrollLeft = 0;
+      }
+      if (append) NewsUI.prepare(data, libraryOnly);
+      if (append) applyAppendedExchange(data);
+      else applyOpened(data);
+      $("railZip").click();
+    },
+    { append },
+  );
 }
 $("fileImportExchange").onclick = safe(() => importWorkZip(false));
 $("fileAppendExchange").onclick = safe(() => importWorkZip(true));

@@ -3519,3 +3519,25 @@ main {
   min-height: 0;
   overflow-y: auto;
 }
+
+/* Raccolta e scaletta della puntata */
+#zipPanel {overflow:auto;min-height:0;flex:1;padding:2px 5px 20px;scrollbar-gutter:stable}
+#zipPanel h2 {margin:6px 0 12px}
+#zipPanel :is(input,select,.import),.newsDialog audio,.newsDialog textarea {width:100%;margin-bottom:6px}
+#zipPanel button,.newsDialog button {padding:6px 9px;font-size:12px;white-space:normal}
+.newsActions,.newsTools {display:flex;gap:5px;flex-wrap:wrap;margin:7px 0}
+.zipCard {padding:10px;background:#222934;border:1px solid #374559;border-radius:9px;margin:8px 0;cursor:grab}
+.zipCard:hover {border-color:#6fd6ba}
+.zipCard small {color:#ffd393}
+.newsHead {display:flex;align-items:center;gap:9px;overflow-wrap:anywhere;font-size:13px}
+.newsHead img {object-fit:cover;width:67px;height:44px;border-radius:5px}
+.zipCard summary {cursor:pointer;color:#87dfd0;margin:6px 0;font-size:12px}
+.zipCard details button {margin:3px}
+.newsDialog {width:min(470px,90vw);max-height:86vh;overflow:auto;padding:22px;color:#edf2fc;background:#181f2a;border:1px solid #44536a;border-radius:14px}
+.newsDialog::backdrop {background:#070d17aa}
+.newsDialog img {max-width:100%;max-height:48vh}
+.newsDialog label {display:flex;justify-content:space-between;align-items:center;margin:9px 0;gap:12px}
+.newsDialog select {max-width:58%}
+.newsDialog button {margin:4px}
+.newsDialog textarea {height:230px}
+#zipPanel[hidden],#zipPanel select[hidden]{display:none!important}

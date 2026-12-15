@@ -1,4 +1,6 @@
-# AKhbar studio 0.5.6
+# AKhbar studio 0.6.0
+
+[Guida alla scaletta, agli ZIP e agli stacchetti automatici](SCALETTA.md)
 
 Aggiornamento di sicurezza 0.5.6. Per riprodurre le versioni verificate usa Node.js 24 e `npm ci` nella cartella `desktop`. Per controllare anche le dipendenze di sviluppo esegui `npm audit --include=dev`.
 
@@ -33,7 +35,7 @@ Chiudere l'app prima di creare l'installer:
 npm run build:win
 ```
 
-Risultato: `dist/AKhbar-studio-0.5.6-x64-Setup.exe`. Il programma include Electron, FFmpeg e FFprobe: l'utente finale non deve installarli separatamente. L'installer di sviluppo non è firmato. Per generare anche ZIP portabile, sorgenti e checksum:
+Risultato: `dist/AKhbar-studio-0.6.0-x64-Setup.exe`. Il programma include Electron, FFmpeg e FFprobe: l'utente finale non deve installarli separatamente. L'installer di sviluppo non è firmato. Per generare anche ZIP portabile, sorgenti e checksum:
 
 ```powershell
 npm run build:release

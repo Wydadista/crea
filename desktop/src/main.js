@@ -43,6 +43,46 @@ const stingerStore = () =>
   new (require("./stingers").StingerStore)(
     path.join(app.getPath("userData"), "stacchetti"),
   );
+ipcMain.handle("news-probe", async (_event, file, from, duration) => {
+  if (typeof file !== "string" || !path.isAbsolute(file))
+    throw Error("Percorso non valido");
+  await fs.access(file);
+  if (duration === undefined) return true;
+  if (
+    !Number.isFinite(from) ||
+    from < 0 ||
+    !Number.isFinite(duration) ||
+    duration <= 0 ||
+    duration > 604800
+  )
+    throw Error("Intervallo non valido");
+  const { stderr } = await promisify(execFile)(
+    binaries.ffmpeg,
+    [
+      "-nostdin",
+      "-nostats",
+      "-hide_banner",
+      "-ss",
+      String(from),
+      "-i",
+      file,
+      "-t",
+      String(duration),
+      "-vn",
+      "-af",
+      "ebur128=peak=true:framelog=verbose",
+      "-f",
+      "null",
+      "-",
+    ],
+    { windowsHide: true, maxBuffer: 1048576 },
+  );
+  const summary = stderr.split("Summary:").at(-1);
+  return {
+    lufs: Number(/I:\s+(-?[.0-9]+) LUFS/.exec(summary)?.[1]),
+    peak: Number(/Peak:\s+(-?[.0-9]+) dBFS/.exec(summary)?.[1]),
+  };
+});
 ipcMain.handle("stingers-list", () => stingerStore().list());
 ipcMain.handle("stingers-save", (_e, project, ids, name) =>
   stingerStore().save(project, ids, name),
