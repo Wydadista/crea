@@ -3788,3 +3788,15 @@ main {
   max-height: 42vh;
   overflow: auto;
 }
+.photo-snap::before {
+  content: attr(data-label);
+  position: absolute;
+  right: 0;
+  top: 0;
+  white-space: nowrap;
+  background: var(--accent);
+  color: #10151b;
+  border-radius: 5px 0 0 5px;
+  padding: 4px 8px;
+  font-size: 12px;
+}

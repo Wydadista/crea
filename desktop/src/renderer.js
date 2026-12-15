@@ -1251,6 +1251,77 @@ function trimJoinedDrag(e, c, side) {
     finishTrim(c, side, shortened);
   });
 }
+function dragPhotoEdge(e, c, side, before, dragScale, fitBefore) {
+  const guide = el("div", "timeline-snap-guide photo-snap");
+  guide.hidden = true;
+  document.body.append(guide);
+  const scroll = $("timelineScroll"),
+    x = e.clientX + scroll.scrollLeft;
+  const original = before.clips.find((o) => o.id === c.id);
+  let touched = [];
+  function move(ev) {
+    const delta = (ev.clientX + scroll.scrollLeft - x) / dragScale;
+    const plan = Timeline.photoEdge(
+      before,
+      original,
+      side,
+      delta,
+      dragScale,
+      ev.altKey,
+    );
+    guide.hidden = true;
+    for (const clip of touched)
+      Object.assign(
+        clip,
+        before.clips.find((o) => o.id === clip.id),
+      );
+    touched = [];
+    if (plan && delta) {
+      for (const update of plan.changes) {
+        const clip = project.clips.find((o) => o.id === update.id);
+        Object.assign(clip, update);
+        touched.push(clip);
+      }
+      if (plan.target !== null) {
+        const rect = scroll.getBoundingClientRect();
+        Object.assign(guide.style, {
+          top: rect.top + "px",
+          height: rect.height + "px",
+          left:
+            $("ruler").getBoundingClientRect().left +
+            plan.target * dragScale +
+            "px",
+        });
+        guide.dataset.label =
+          (side === "right" ? "Fine audio " : "Inizio audio ") +
+          fmt(plan.target);
+        guide.hidden = false;
+      }
+    }
+    changed();
+  }
+  captureMove(e, move, (ev) => {
+    try {
+      if (ev.type === "pointercancel") project = before;
+      else {
+        move(ev);
+        Timeline.validate(project);
+        if (JSON.stringify(before) !== JSON.stringify(project)) {
+          history.push(JSON.stringify(before));
+          if (history.length > 80) history.shift();
+          future = [];
+        }
+      }
+    } catch (err) {
+      project = before;
+      toast(err.message);
+    } finally {
+      guide.remove();
+      fitTimeline = fitBefore;
+      changed();
+    }
+  });
+}
 function trimDrag(e, c, side) {
   if (e.button !== 0) return;
   e.preventDefault();
@@ -1266,6 +1337,8 @@ function trimDrag(e, c, side) {
     old = clone(c),
     m = mediaOf(c),
     scroll = $("timelineScroll").scrollLeft;
+  if(m.kind==="image"&&!c.newsOverlay&&!c.broadcast&&!c.stingerId)
+    return dragPhotoEdge(e,c,side,before,dragScale,fitBefore);
   let lastX = x;
   const move = (ev) => {
     lastX = ev.clientX;
@@ -2306,6 +2379,7 @@ function showContext(x, y) {
   const menu = $("contextMenu");
   const c = first(),
     m = c && mediaOf(c);
+  menu.querySelector('[data-action="photo-end"]').hidden=m?.kind!=="image"||!!(c.groupId||c.newsOverlay||c.stingerId||c.broadcast);
   if (c) $("activeTrack").value = c.track;
   menu.querySelector('[data-action="detach-audio"]').disabled =
     !c || !Timeline.audioDetachTargets(project, c.id).length;
@@ -2327,6 +2401,14 @@ for (const button of $("contextMenu").querySelectorAll("button"))
   button.onclick = () => {
     const a = button.dataset.action;
     $("contextMenu").hidden = true;
+    if(a==="photo-end")safe(()=>{
+      const plan=Timeline.photoEdge(project,first(),"right",0,scale,false,true);
+      if(!plan)return;
+      const next=clone(project);
+      for(const change of plan.changes)Object.assign(next.clips.find(c=>c.id===change.id),change);
+      Timeline.validate(next);pause();checkpoint();project=next;changed();
+      toast("Foto agganciata alla fine dell’audio · "+fmt(plan.target))
+    })();
     if (a === "cut") cutTimelineSelection();
     if (a === "join") joinSelected();
     if (a === "unjoin") editGroup(false);

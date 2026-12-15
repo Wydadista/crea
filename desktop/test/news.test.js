@@ -160,3 +160,32 @@ test("riallineamento trova spazio e mantiene fisse le clip esterne", () => {
   assert.ok(T.canPlace([], p.clips));
   T.validate(p);
 });
+
+test("photo seam preserves outer bounds and audio", () => {
+  const p = make(1);
+  const [audio, a, b] = p.clips;
+  for (const [clip, side] of [
+    [a, "right"],
+    [b, "left"],
+  ]) {
+    const [l, r] = T.photoEdge(p, clip, side, 1, 50).changes;
+    assert.equal(T.duration(l), 4);
+    assert.equal(r.start, 4);
+    assert.equal(r.start + T.duration(r), 10);
+    T.validate({ ...p, clips: [audio, l, r] });
+  }
+});
+test("manual photo snaps in pixels, Alt bypasses, finish respects occupancy", () => {
+  const p = make(1);
+  for (const c of p.clips) delete c.story;
+  const [, a, b] = p.clips;
+  assert.equal(T.photoEdge(p, b, "right", -0.5, 10).target, 10);
+  assert.equal(T.photoEdge(p, b, "right", -0.5, 50).target, null);
+  assert.equal(T.photoEdge(p, b, "right", -0.5, 10, true).target, null);
+  b.out = 2;
+  assert.equal(
+    T.photoEdge(p, b, "right", 0, 50, false, true).changes[0].out,
+    7,
+  );
+  assert.throws(() => T.photoEdge(p, a, "right", 0, 50, false, true));
+});

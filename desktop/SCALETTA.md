@@ -37,3 +37,11 @@ La sigla iniziale precede la prima notizia. La sigla finale segue la chiusura. C
 **Uniforma voce** misura le singole clip con FFmpeg e regola il guadagno verso −16 LUFS, con tetto stimato di −1 dBTP e guadagno massimo 2×. Il risultato dipende dalla sorgente. Per confrontare, usa **Ascolta originale** e riproduci di nuovo. **Controlla progetto** analizza file, continuità e livelli delle clip. Il controllo non misura il mix finale e non verifica la corrispondenza semantica tra foto e parlato. Fai clic su un avviso per spostare il cursore.
 
 **Copia capitoli YouTube** usa i tempi attuali della scaletta, inclusi gli stacchi precedenti. Verifica i requisiti di durata e numero dei capitoli prima della pubblicazione.
+
+## Allineare le foto alla voce
+
+Trascina il bordo destro di una foto verso la fine dell’audio. Entro 12 pixel compare una guida verde e il bordo si aggancia, anche con poco zoom. Il bordo sinistro si aggancia all’inizio. Per le foto di una notizia viene considerato l’audio della stessa notizia.
+
+Per evitare il trascinamento, fai clic destro sulla foto e scegli **Fino alla fine dell’audio**. Il comando usa l’audio presente all’inizio della foto e rispetta lo spazio occupato dalle altre clip.
+
+Tra due foto adiacenti della stessa notizia o due foto manuali sulla stessa traccia, sposta il confine per allungarne una e accorciare l’altra. Tieni premuto **Alt** fino al rilascio per modificare un solo bordo senza calamita. **Ctrl+Z** annulla la modifica.

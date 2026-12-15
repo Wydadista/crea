@@ -589,6 +589,97 @@
           c.start = positions[i];
         });
     },
+    // Compute against the original clips, never against the previous pointer move.
+    photoEdge(p, c, side, delta, scale, manual = false, finish = false) {
+      const end = (x) => x.start + api.duration(x);
+      const kinds = new Map(p.media.map((m) => [m.id, m.kind]));
+      const photo = (x) =>
+        kinds.get(x.mediaId) === "image" &&
+        !x.groupId &&
+        !x.broadcast &&
+        !x.newsOverlay &&
+        !x.stingerId;
+      if (!photo(c)) return null;
+      const right = side === "right";
+      const edge = right ? end(c) : c.start;
+      const other = p.clips.find(
+        (x) =>
+          x.id !== c.id &&
+          x.track === c.track &&
+          Math.abs((right ? x.start : end(x)) - edge) < 1e-7,
+      );
+      const pair =
+        !manual &&
+        other &&
+        photo(other) &&
+        other.story === c.story &&
+        !other.linkId &&
+        !c.linkId &&
+        !other.freeNews &&
+        !c.freeNews
+          ? other
+          : null;
+      const left = right ? c : pair,
+        next = right ? pair : c;
+      const min = left ? left.start + 0.02 : 0;
+      const max = next ? end(next) - 0.02 : Infinity;
+      if (min > max) return null;
+      const raw = edge + delta;
+      const fits = (t) => t >= min && t <= max;
+      let target = null;
+      if (!manual && (delta || finish)) {
+        const candidates = p.clips.filter(
+          (a) =>
+            a.track !== c.track &&
+            kinds.get(a.mediaId) === "audio" &&
+            !a.broadcast &&
+            !a.stingerId &&
+            (!c.story || a.story === c.story),
+        );
+        if (finish) {
+          const active = candidates.filter(
+            (a) => a.start <= c.start + 1e-7 && end(a) > c.start + 0.02,
+          );
+          active.sort(
+            (a, b) =>
+              Number(!!b.voiceNews) - Number(!!a.voiceNews) ||
+              b.start - a.start ||
+              end(a) - end(b),
+          );
+          if (!active.length)
+            throw Error("Nessun audio in corrispondenza dell’inizio della foto.");
+          target = end(active[0]);
+          if (!fits(target))
+            throw Error(
+              "La fine dell’audio supera la foto successiva. Usa il comando sull’ultima foto.",
+            );
+        } else {
+          const times = candidates
+            .map((a) => (right ? end(a) : a.start))
+            .filter((t) => fits(t) && Math.abs(t - raw) * scale <= 12);
+          times.sort((a, b) => Math.abs(a - raw) - Math.abs(b - raw));
+          target = times[0] ?? null;
+        }
+      }
+      const t = target ?? Math.max(min, Math.min(max, raw));
+      const changes = [];
+      if (left)
+        changes.push({
+          ...left,
+          out: left.in + (t - left.start) * (left.speed || 1),
+        });
+      if (next)
+        changes.push({
+          ...next,
+          start: t,
+          in: next.in + (t - next.start) * (next.speed || 1),
+        });
+      if (!api.canPlace(p.clips, changes)) {
+        if (finish) throw Error("C’è un’altra clip prima della fine dell’audio.");
+        return null;
+      }
+      return { changes, target };
+    },
     trimFamilySegment(input, id, trimmed, closeGaps = false) {
       const p = JSON.parse(JSON.stringify(input)),
         old = input.clips.find((c) => c.id === id),
