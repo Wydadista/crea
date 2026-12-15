@@ -1,6 +1,6 @@
 {
   "name": "akhbar-studio",
-  "version": "0.5.5",
+  "version": "0.5.6",
   "description": "Editor video desktop semplice con timeline e registrazione schermo",
   "author": "AKhbar studio",
   "main": "src/main.js",
@@ -30,7 +30,7 @@
   },
   "devDependencies": {
     "electron": "^42.0.0",
-    "electron-builder": "^26.0.12",
+    "electron-builder": "^26.18.0",
     "playwright": "^1.64.1",
     "yazl": "3.3.1"
   },
@@ -74,5 +74,11 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/Wydadista/crea.git"
+  },
+  "overrides": {
+    "tar": "8.1.8",
+    "@electron/asar": "4.3.4",
+    "minimatch@>=7": "11.0.13",
+    "glob": "14.0.9"
   }
 }

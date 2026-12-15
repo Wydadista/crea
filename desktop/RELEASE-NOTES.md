@@ -1,3 +1,7 @@
+# AKhbar studio 0.5.6
+
+Aggiornato electron-builder a 26.18.0. Il file package.json fissa con overrides le versioni di tar, @electron/asar, glob e minimatch (per i rami da 7 in poi). Conservare package-lock.json. Al prossimo aggiornamento di electron-builder verificare se si possono rimuovere questi vincoli e ripetere npm ci, npm audit --include=dev, npm test e npm run build:win.
+
 # AKhbar studio 0.3.5
 
 Libreria: clic seleziona, doppio clic apre la sorgente; trascinamento e pulsante + conservati. Copia/incolla di selezioni multiple dal menu o con Ctrl+C/Ctrl+V, con proprietà e disposizione relative conservate e conflitti rifiutati senza modifiche parziali. Le copie hanno una provenienza distinta dagli originali.
