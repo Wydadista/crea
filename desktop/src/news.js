@@ -479,7 +479,105 @@
       .map(([t, s]) => clock(t) + " " + s.replace(/[\r\n]+/g, " "))
       .join("\n");
   }
+  function compose(
+    p,
+    {
+      source,
+      audio,
+      photos = [],
+      overlay,
+      title,
+      linked = true,
+      even = true,
+      stretch = true,
+      seconds = 5,
+    },
+  ) {
+    const existing = source && p.clips.find((c) => c.id === source);
+    if (
+      source &&
+      (!existing ||
+        kind(p, existing) !== "audio" ||
+        existing.groupId ||
+        existing.broadcast ||
+        existing.stingerId)
+    )
+      throw Error("Seleziona una registrazione o una clip audio singola.");
+    if (!existing && audio?.kind !== "audio")
+      throw Error("Scegli un file audio.");
+    if (existing && !photos.length && !overlay)
+      throw Error("Aggiungi almeno una foto o un titolo.");
+    if (existing && !rows(p).length) p.newsStart = existing.start;
+    const previous =
+      existing?.story && p.news?.find((r) => r.id === existing.story);
+    const r = previous || { id: id(), created: Date.now() };
+    r.title = title.trim().slice(0, 200);
+    if (!r.title) throw Error("Dai un nome alla notizia.");
+    if (!previous) (p.news ??= []).push(r);
+    p.markers ??= [];
+    function add(m, track, start, len) {
+      p.media.push({ ...m, zipAsset: true });
+      const c = {
+        id: id(),
+        mediaId: m.id,
+        track,
+        start,
+        in: 0,
+        out: len,
+        volume: 1,
+        speed: 1,
+        story: r.id,
+        freeNews: !linked,
+      };
+      p.clips.push(c);
+      return c;
+    }
+    const voice = existing || add(audio, 0, T.total(p.clips), audio.duration);
+    Object.assign(voice, { story: r.id, voiceNews: true, freeNews: !linked });
+    const start = voice.start,
+      d = T.duration(voice);
+    let track = -1;
+    function layer() {
+      do {
+        track++;
+        if (track >= T.MAX_TRACKS)
+          throw Error("Nessuna traccia libera per le immagini.");
+        if (track >= T.trackCount(p)) T.addTrack(p);
+      } while (
+        p.trackMuted?.[track] ||
+        !T.canPlace(p.clips, [{ ...voice, id: id(), track }])
+      );
+      return track;
+    }
+    if (photos.length) {
+      layer();
+      const step = even ? d / photos.length : seconds;
+      if (!even && step * (photos.length - 1) >= d)
+        throw Error(
+          "Le foto non entrano nella voce. Attiva la distribuzione uniforme.",
+        );
+      photos.forEach((m, i) =>
+        add(m, track, start + i * step, Math.min(step, d - i * step)),
+      );
+    }
+    if (overlay) {
+      for (const c of clips(p, r))
+        if (kind(p, c) === "image") track = Math.max(track, c.track);
+      add(
+        overlay,
+        layer(),
+        start,
+        stretch ? d : Math.min(seconds, d),
+      ).newsOverlay = true;
+    }
+    if (!existing && p.show?.titles && !overlay) api.title(p, r);
+    if (!existing && p.show) schedule(p);
+    mark(p, r);
+    capture(p, r);
+    return voice;
+  }
   const api = {
+    compose,
     rows,
     clips,
     span,

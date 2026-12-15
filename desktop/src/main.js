@@ -275,6 +275,16 @@ ipcMain.handle("import", async () => {
   if (result.canceled) return { media: [], errors: [] };
   return importFiles(result.filePaths);
 });
+ipcMain.handle("smart-folder",async()=>{
+  const {canceled,filePaths}=await dialog.showOpenDialog(win,{properties:["openDirectory"]})
+  if(canceled)return null
+  const dir=filePaths[0]
+  const files=(await fs.readdir(dir,{withFileTypes:true}))
+    .filter(f=>f.isFile()&&/\.(png|jpe?g|webp|bmp|wav|mp3|m4a|aac|ogg|flac)$/i.test(f.name))
+    .map(f=>path.join(dir,f.name))
+  if(!files.length)return {media:[],errors:["Nessun audio o immagine nella cartella selezionata."]}
+  return importFiles(files)
+})
 async function importFiles(files) {
   const media = [],
     errors = [];
@@ -282,7 +292,7 @@ async function importFiles(files) {
     try {
       media.push(await inspect(file));
     } catch (e) {
-      errors.push(e.message);
+      errors.push(path.basename(file)+" · "+e.message);
     }
   return { media, errors };
 }

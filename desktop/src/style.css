@@ -3800,3 +3800,12 @@ main {
   padding: 4px 8px;
   font-size: 12px;
 }
+.smartNews {width:min(570px,94vw)}
+.smartNews h2 {display:inline-block;margin:0 12px 12px 0}
+.smartNews input:not([type=checkbox]) {width:100%;padding:9px}
+.smartGrid {max-height:30vh;overflow:auto}
+.smartGrid > div {display:flex;align-items:center;border-bottom:1px solid #354051;padding:4px 0}
+.smartGrid img {width:64px;height:44px;object-fit:contain;background:#0e1219;margin-right:10px}
+.smartGrid span {flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.smartWarn {color:#ffbf82;overflow-wrap:anywhere}
+.smartWarn:empty {display:none}

@@ -189,3 +189,52 @@ test("manual photo snaps in pixels, Alt bypasses, finish respects occupancy", ()
   );
   assert.throws(() => T.photoEdge(p, a, "right", 0, 50, false, true));
 });
+
+test("smart import, title and natural duration survive removal and restore", () => {
+  const p = T.empty();
+  const m = (id, kind = "image") => ({
+    id,
+    kind,
+    name: id,
+    path: id,
+    duration: 10,
+  });
+  const v = N.compose(p, {
+    audio: m("a", "audio"),
+    photos: [m("p"), m("q")],
+    overlay: m("t"),
+    title: "Notizia",
+  });
+  T.validate(p);
+  assert.deepEqual(
+    p.clips.map((c) => [c.start, c.out, c.track]),
+    [
+      [0, 10, 0],
+      [0, 5, 1],
+      [5, 5, 1],
+      [0, 10, 2],
+    ],
+  );
+  p.clips = [];
+  N.restore(p, p.news[0]);
+  T.validate(p);
+  assert.equal(p.clips[0].id, v.id);
+});
+test("spread on trimmed voice avoids occupied tracks", () => {
+  const p = make(1);
+  const v = p.clips[0];
+  v.in = 2;
+  v.speed = 2;
+  N.compose(p, {
+    source: v.id,
+    photos: [
+      { id: "new", kind: "image", name: "new", path: "new", duration: 5 },
+    ],
+    title: "Test",
+    linked: false,
+  });
+  assert.equal(p.clips.at(-1).out, 4);
+  assert.equal(p.clips.at(-1).track, 2);
+  assert.equal(p.news.length, 1);
+  T.validate(p);
+});

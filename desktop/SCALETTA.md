@@ -45,3 +45,13 @@ Trascina il bordo destro di una foto verso la fine dell’audio. Entro 12 pixel 
 Per evitare il trascinamento, fai clic destro sulla foto e scegli **Fino alla fine dell’audio**. Il comando usa l’audio presente all’inizio della foto e rispetta lo spazio occupato dalle altre clip.
 
 Tra due foto adiacenti della stessa notizia o due foto manuali sulla stessa traccia, sposta il confine per allungarne una e accorciare l’altra. Tieni premuto **Alt** fino al rilascio per modificare un solo bordo senza calamita. **Ctrl+Z** annulla la modifica.
+
+## Importazione intelligente 0.6.3
+
+Apri **Notizie → ⚡ Importa**. Scegli **Audio e immagini** oppure **Importa cartella**. Puoi anche trascinare audio e immagini insieme sulla timeline. Per importarli come file separati tieni premuto Maiusc durante il rilascio.
+
+Ogni importazione crea una notizia. La cartella viene letta solo al primo livello. In presenza di più voci scegli quella da usare. Le foto vengono ordinate per nome e numero. Usa le frecce per cambiare la sequenza. Il programma riconosce nomi come titolo.png e title.png. Con **Titolo** puoi scegliere un'altra grafica. Se una foto è illeggibile, controlla l'avviso e usa **Aggiungi file** per caricarne una copia valida. Puoi procedere anche con il solo audio.
+
+**Crea da registrazione** mostra le voci sulla timeline. Puoi anche fare clic destro su un audio e scegliere **Distribuisci immagini**. Le nuove immagini vengono aggiunte su una traccia libera. Le immagini già presenti rimangono e possono essere coperte dalle nuove. Senza distribuzione uniforme viene usata la durata foto impostata, limitata dalla fine della voce.
+
+I file restano nelle loro cartelle originali. Per trasferirli insieme al progetto usa il salvataggio portatile.

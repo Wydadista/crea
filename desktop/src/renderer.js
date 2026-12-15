@@ -2379,6 +2379,7 @@ function showContext(x, y) {
   const menu = $("contextMenu");
   const c = first(),
     m = c && mediaOf(c);
+  $("smartSpread").hidden = m?.kind !== "audio" || !!(c.groupId || c.broadcast || c.stingerId);
   menu.querySelector('[data-action="photo-end"]').hidden=m?.kind!=="image"||!!(c.groupId||c.newsOverlay||c.stingerId||c.broadcast);
   if (c) $("activeTrack").value = c.track;
   menu.querySelector('[data-action="detach-audio"]').disabled =

@@ -8,7 +8,7 @@
     tools = el("div"),
     collapsed = new Set();
   rail.id = "railZip";
-  rail.append(el("span", "", "Importa ZIP"));
+  rail.append(el("span", "", "Notizie"));
   $("railElements").after(rail);
   pane.id = "zipPanel";
   pane.hidden = true;
@@ -139,6 +139,288 @@
   direct.className = "primary";
   const imports = el("div", "newsActions");
   imports.append(imp, direct);
+  const smart = btn("⚡ Importa", () => {}),
+    choices = el("div");
+  popup(smart, choices, "Importazione intelligente");
+  imports.append(smart, choices);
+  choices.append(
+    btn("Audio e immagini…", () => wizard(studio.importMedia())),
+    btn("Importa cartella…", () => wizard(studio.smartFolder())),
+    btn("Crea da registrazione…", () => {
+      const voices = project.clips
+        .filter(
+          (c) =>
+            mediaOf(c)?.kind === "audio" &&
+            !c.broadcast &&
+            !c.groupId &&
+            !c.stingerId,
+        )
+        .sort((a, b) => a.start - b.start);
+      if (!voices.length)
+        throw Error("Registra o aggiungi prima una voce alla timeline.");
+      const d = dialog("Scegli l’audio della timeline");
+      for (const c of voices)
+        d.append(
+          btn(
+            N.clock(c.start) +
+              " · " +
+              mediaOf(c).name +
+              " · " +
+              N.clock(T.duration(c)),
+            () => {
+              d.close();
+              return spread(c);
+            },
+          ),
+        );
+    }),
+  );
+  const distribute = btn("Distribuisci immagini…", () => {
+    $("contextMenu").hidden = true;
+    return spread(first());
+  });
+  distribute.id = "smartSpread";
+  $("contextMenu").prepend(distribute);
+  function spread(c) {
+    return wizard(studio.importMedia(), c);
+  }
+  window.addEventListener(
+    "drop",
+    safe(async (e) => {
+      if (
+        !e.dataTransfer.files.length ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      const files = [...e.dataTransfer.files];
+      const mixed =
+        files.some((f) => /\.(mp3|wav|m4a|ogg|aac|flac)$/i.test(f.name)) &&
+        files.some((f) => /\.(png|jpe?g|webp|bmp)$/i.test(f.name));
+      if (
+        e.shiftKey ||
+        (!pane.contains(e.target) &&
+          (!mixed || $("mediaPanel").contains(e.target)))
+      )
+        return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      await wizard(
+        studio.importPaths(
+          files.map((f) => studio.filePath(f)).filter(Boolean),
+        ),
+      );
+    }),
+    true,
+  );
+  async function wizard(request, source) {
+    const batch = await request;
+    if (!batch || (!batch.media.length && !batch.errors.length)) return;
+    pause();
+    const all = [],
+      problems = [];
+    async function read(data) {
+      if (!data) return;
+      problems.push(...data.errors.map((e) => e.split("\n")[0].slice(0, 140)));
+      for (const m of data.media.sort((a, b) =>
+        a.name.localeCompare(b.name, "it", { numeric: true }),
+      )) {
+        if (all.some((x) => x.path === m.path)) continue;
+        if (m.kind === "image") {
+          const img = new Image();
+          img.src = m.url;
+          try {
+            await img.decode();
+          } catch {
+            problems.push(m.name + " · immagine illeggibile");
+            continue;
+          }
+        } else if (m.kind !== "audio" || source) {
+          problems.push(m.name + " · ignorato");
+          continue;
+        }
+        all.push(m);
+      }
+    }
+    await read(batch);
+    const d = dialog(
+      source ? "Distribuisci immagini" : "Importazione intelligente",
+    );
+    d.classList.add("smartNews");
+    d.addEventListener("keydown", (e) => e.stopPropagation());
+    const name = el("input"),
+      audioBox = el("div"),
+      grid = el("div", "smartGrid"),
+      notes = el("p", "smartWarn"),
+      info = el("p"),
+      error = el("p", "smartWarn");
+    const prior = source && project.news?.find((r) => r.id === source.story);
+    let audio, overlay;
+    name.maxLength = 200;
+    name.dir = "auto";
+    name.placeholder = "Nome della notizia";
+    name.value = prior?.title || "";
+    function check(text) {
+      const box = el("input"),
+        row = el("label", "", text);
+      box.type = "checkbox";
+      box.checked = true;
+      row.append(box);
+      d.append(row);
+      return box;
+    }
+    const addMore = btn("＋ Aggiungi file", async () => {
+      const data = await studio.importMedia();
+
+      await read(data);
+      draw();
+    });
+    d.append(
+      name,
+      audioBox,
+      info,
+      grid,
+      notes,
+      addMore,
+      el(
+        "p",
+        "hint",
+        "I file restano nella cartella originale. Per sostituire una foto illeggibile, aggiungi una copia valida.",
+      ),
+    );
+    const even = check("Distribuisci le foto su tutta la voce"),
+      linked = check("Mantieni le clip collegate"),
+      stretch = check("Adatta il titolo alla voce");
+    const ok = btn(
+      source ? "Applica alla voce" : "Aggiungi alla timeline",
+      () => {
+        try {
+          let v;
+          apply((p) => {
+            v = N.compose(p, {
+              source: source?.id,
+              audio,
+              photos: pictures(),
+              overlay,
+              title: name.value,
+              linked: linked.checked,
+              even: even.checked,
+              stretch: stretch.checked,
+              seconds: workspacePrefs.imageDuration,
+            });
+          });
+          d.close();
+          resetView();
+          rail.click();
+          jump(v.start);
+        } catch (e) {
+          error.textContent = e.message;
+        }
+      },
+    );
+    ok.className = "primary";
+    d.append(error, ok);
+    if (!source)
+      d.append(
+        btn("Solo Media", async () => {
+          d.close();
+          await imported({ media: all, errors: problems });
+        }),
+      );
+    const pictures = () =>
+      all.filter((m) => m.kind === "image" && m !== overlay);
+    function draw() {
+      const voices = all.filter((m) => m.kind === "audio");
+      audioBox.replaceChildren();
+      if (!source) {
+        if (voices.length === 1) audio = voices[0];
+        if (voices.length > 1)
+          audioBox.append(
+            select(
+              [["", "Scegli una voce"], ...voices.map((m) => [m.id, m.name])],
+              audio?.id,
+              (id) => {
+                audio = voices.find((m) => m.id === id);
+                name.value = "";
+                draw();
+              },
+            ),
+          );
+      }
+      const voice = source ? mediaOf(source) : audio;
+      if (voice && !name.value) name.value = voice.name.replace(/\.[^.]+$/, "");
+      audioBox.append(
+        el(
+          "p",
+          "",
+          voice
+            ? "🎙 " +
+                voice.name +
+                " · " +
+                N.clock(source ? T.duration(source) : audio.duration)
+            : "Seleziona un audio per continuare.",
+        ),
+      );
+      grid.replaceChildren();
+      const images = all.filter((m) => m.kind === "image");
+      if (overlay === undefined)
+        overlay = images.find((m) =>
+          /^(titolo|title|overlay|عنوان)([ ._-]|$)/i.test(m.name),
+        );
+      const pics = pictures();
+      info.textContent =
+        pics.length +
+        " foto · " +
+        (overlay ? "Titolo: " + overlay.name : "Titolo facoltativo");
+      for (const m of images) {
+        const row = el("div"),
+          img = el("img"),
+          caption = el("span", "", m.name);
+        img.src = m.url;
+        caption.title = m.name;
+        row.append(img, caption);
+        if (m !== overlay)
+          for (const dir of [-1, 1]) {
+            const other = pics[pics.indexOf(m) + dir];
+            const move = btn(
+              dir < 0 ? "↑" : "↓",
+              () => {
+                const a = all.indexOf(m),
+                  b = all.indexOf(other);
+                [all[a], all[b]] = [other, m];
+                draw();
+              },
+              dir < 0 ? "Anticipa" : "Posticipa",
+            );
+            move.disabled = !other;
+            row.append(move);
+          }
+        row.append(
+          btn(m === overlay ? "Usa come foto" : "Titolo", () => {
+            overlay = m === overlay ? null : m;
+            draw();
+          }),
+          btn(
+            "×",
+            () => {
+              all.splice(all.indexOf(m), 1);
+              if (m === overlay) overlay = null;
+              draw();
+            },
+            "Rimuovi",
+          ),
+        );
+        grid.append(row);
+      }
+      notes.textContent =
+        problems.join(" · ") ||
+        (!all.length ? "Nessun file utilizzabile. Aggiungi i file qui." : "");
+      ok.disabled = !voice || !!(source && !images.length);
+      stretch.disabled = !overlay;
+      even.disabled = !pics.length;
+    }
+    draw();
+  }
+
   const stats = el("div", "zipStats"),
     actions = el("div", "newsActions"),
     filters = el("div", "zipFilters");
