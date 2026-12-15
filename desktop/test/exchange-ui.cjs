@@ -99,6 +99,8 @@ const { fixture, writeZip } = require("./exchange-fixture.cjs");
     assert.match(await page.innerText("#appDialogMessage"), /Incompleto.zip/);
     await page.click("#appDialogActions button");
     await ready();
+    assert.equal(await page.evaluate(() => project.clips.length), 10);
+    await page.keyboard.press("Control+z");
     assert.equal(await snapshot(), edited);
 
     await choose(copy);
@@ -184,10 +186,18 @@ const { fixture, writeZip } = require("./exchange-fixture.cjs");
     await page.click("#zipPanel .import");
     await ready();
     assert.equal(await page.locator(".zipCard").count(), 6);
+    await page.click("#zipExpand");
+    assert.ok(
+      await page.locator("#zipPanel").evaluate((n) => n.clientWidth > 350),
+    );
+    await page.click("#zipExpand");
+    const options = async (idx = 0) =>
+      page.locator(".zipCard > .newsMore").nth(idx).click();
+    await options();
     await page
       .locator(".zipCard")
       .first()
-      .getByText("▶", { exact: true })
+      .getByText("▶ Anteprima", { exact: true })
       .click();
     await page.waitForFunction(
       () => document.querySelector(".newsDialog audio")?.readyState >= 1,
@@ -206,21 +216,35 @@ const { fixture, writeZip } = require("./exchange-fixture.cjs");
       () => document.querySelectorAll(".clip").length > 6,
     );
     await page.getByText("Compatta", { exact: true }).first().click();
+    await options();
     const initial = await page.evaluate(() => News.rows(project)[0].id);
     await page
       .locator(".zipCard")
       .first()
-      .getByText("↓", { exact: true })
+      .getByText("↓ Sposta giù", { exact: true })
       .click();
     await page.waitForFunction(
       (id) => News.rows(project)[1].id === id,
       initial,
     );
+    await options();
     await page.locator(".zipCard").first().getByText("Escludi").click();
     await page.waitForFunction(() => News.rows(project).length === 5);
+    await options(-1);
     await page.locator(".zipCard").getByText("Ripristina").click();
     await page.waitForFunction(() => News.rows(project).length === 6);
     await page.getByText("Espandi", { exact: true }).first().click();
+    await page.click("#fitTracks");
+    await page.waitForFunction(() =>
+      project.trackHeights.every((h) => h < 100),
+    );
+    await page.evaluate(() => {
+      const r = News.rows(project)[0];
+      selectIds([News.clips(project, r).find((c) => c.voiceNews).id]);
+      changeSpeed(0.5);
+    });
+    assert.equal(await page.evaluate(() => first().speed), 0.5);
+    await page.click("#undoBtn");
     const presets = await page.evaluate(async () => {
       const stories = News.rows(project).slice(0, 2);
       return Promise.all(
@@ -233,6 +257,7 @@ const { fixture, writeZip } = require("./exchange-fixture.cjs");
         ),
       );
     });
+    await page.getByRole("button", { name: "Strumenti della puntata" }).click();
     await page.getByText("⚙ Sigle e separatori", { exact: true }).click();
     for (const [i, id] of presets.entries())
       await page
@@ -254,10 +279,13 @@ const { fixture, writeZip } = require("./exchange-fixture.cjs");
       ]),
       ["long", "normal", "long", "normal", "long", "normal"],
     );
+    await page.getByRole("button", { name: "Strumenti della puntata" }).click();
     await page.getByText("Uniforma voce", { exact: true }).click();
     await page.waitForFunction(() => project.clips.some((c) => c.originalMix));
+    await page.getByRole("button", { name: "Strumenti della puntata" }).click();
     await page.getByText("Ascolta originale", { exact: true }).click();
     await page.waitForFunction(() => !project.clips.some((c) => c.originalMix));
+    await page.getByRole("button", { name: "Strumenti della puntata" }).click();
     await page.getByText("Controlla progetto", { exact: true }).first().click();
     await page.waitForFunction(() =>
       document.querySelector(".newsDialog p")?.textContent.includes("avvisi"),

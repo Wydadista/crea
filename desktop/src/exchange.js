@@ -35,6 +35,20 @@ async function indexArchive(zip) {
     if (entries.has(name)) throw Error("File duplicato nello ZIP: " + name);
     entries.set(name, entry);
   }
+  if (!entries.has("timeline.json")) {
+    const manifests = [...entries.keys()].filter(
+      (name) =>
+        name.endsWith("/timeline.json") && !name.startsWith("__MACOSX/"),
+    );
+    if (manifests.length === 1) {
+      const prefix = manifests[0].slice(0, -"timeline.json".length);
+      return new Map(
+        [...entries]
+          .filter(([name]) => name.startsWith(prefix))
+          .map(([name, entry]) => [name.slice(prefix.length), entry]),
+      );
+    }
+  }
   return entries;
 }
 
@@ -113,7 +127,9 @@ function planImport(manifest, entries, limits) {
       !track.frames.length
     )
       throw Error(label + ": controlla titolo, durata, inizio e immagini.");
-    limits.clips -= 1 + track.frames.length;
+    if (track.overlays !== undefined && !Array.isArray(track.overlays))
+      throw Error(label + " · grafica non valida");
+    limits.clips -= 1 + track.frames.length + (track.overlays?.length || 0);
     if (limits.clips < 0)
       throw Error("Superato il limite di 1000 clip per progetto.");
     asset(track.audio, true);
@@ -135,6 +151,19 @@ function planImport(manifest, entries, limits) {
     }
     if (start !== track.duration_ms)
       throw Error(label + ": le immagini non coprono tutta la traccia audio.");
+    for (const layer of track.overlays || []) {
+      if (
+        !layer ||
+        !Number.isSafeInteger(layer.start_ms) ||
+        !Number.isSafeInteger(layer.end_ms) ||
+        layer.start_ms < 0 ||
+        layer.start_ms >= layer.end_ms ||
+        layer.end_ms > track.duration_ms ||
+        layer.end_ms - layer.start_ms > 86400000
+      )
+        throw Error(label + " · intervallo grafica non valido");
+      asset(layer.file, false);
+    }
     offset += track.duration_ms;
   }
   return assets;
@@ -200,6 +229,26 @@ function assemble(tracks, media) {
         track.offset_ms + frame.start_ms,
         frame.end_ms - frame.start_ms,
       );
+    for (const layer of track.overlays || []) {
+      const graphic = insert(
+        layer.file,
+        2,
+        track.offset_ms + layer.start_ms,
+        layer.end_ms - layer.start_ms,
+      );
+      graphic.newsOverlay = true;
+      while (
+        project.clips.some(
+          (c) =>
+            c !== graphic &&
+            c.track === graphic.track &&
+            c.start < graphic.start + graphic.out - 1e-8 &&
+            graphic.start < c.start + c.out - 1e-8,
+        )
+      )
+        graphic.track++;
+      while (project.trackCount <= graphic.track) Timeline.addTrack(project);
+    }
     const r = { id: randomUUID(), title, created: Date.now() };
     project.news.push(r);
     project.markers.at(-1).story = r.id;
@@ -228,7 +277,14 @@ async function reserveFolder(root, zipFile) {
   }
 }
 
-async function extractExchange(zipFile, folder, ffprobe, progress, limits) {
+async function extractExchange(
+  zipFile,
+  folder,
+  ffprobe,
+  progress,
+  limits,
+  recovery,
+) {
   let zip;
   try {
     zip = await openPromise(zipFile, {
@@ -243,42 +299,122 @@ async function extractExchange(zipFile, folder, ffprobe, progress, limits) {
   try {
     const entries = await indexArchive(zip);
     const manifest = await readManifest(zip, entries);
-    const assets = planImport(manifest, entries, limits);
-    await fs.mkdir(folder);
-    const media = new Map();
-    for (const [name, { entry, ext, format, audio }] of assets) {
-      const number = String(media.size + 1).padStart(4, "0");
-      const target = path.join(folder, number + ext);
-      await pipeline(
-        checkedBytes(zip, entry),
-        createWriteStream(target, { flags: "wx" }),
-      );
-      let item;
-      try {
-        item = await inspectMedia(ffprobe, target, format);
-      } catch {
-        throw Error("File non leggibile nello ZIP: " + name);
+    if (recovery && Array.isArray(manifest?.tracks)) {
+      for (const track of manifest.tracks) {
+        if (!Array.isArray(track?.overlays)) continue;
+        track.overlays = track.overlays.filter((layer) => {
+          if (typeof layer?.file !== "string" || entries.has(layer.file))
+            return true;
+          recovery.push(
+            path.basename(zipFile) +
+              " · grafica mancante: " +
+              layer.file.slice(0, 160) +
+              ". Audio e foto restano disponibili se validi.",
+          );
+          return false;
+        });
       }
-      if (
-        audio
-          ? item.kind !== "audio" || !item.hasAudio
-          : !item.width ||
-            !item.height ||
-            item.width > 8192 ||
-            item.height > 8192
-      )
-        throw Error("Contenuto multimediale non valido: " + name);
-      item.name = name;
-      media.set(name, item);
-      progress(media.size, assets.size);
     }
-    return assemble(manifest.tracks, media);
+    async function extract(manifest, folder, budget, report = progress) {
+      const assets = planImport(manifest, entries, budget);
+      await fs.mkdir(folder);
+      const media = new Map();
+      for (const [name, { entry, ext, format, audio }] of assets) {
+        const number = String(media.size + 1).padStart(4, "0");
+        const target = path.join(folder, number + ext);
+        await pipeline(
+          checkedBytes(zip, entry),
+          createWriteStream(target, { flags: "wx" }),
+        );
+        let item;
+        try {
+          item = await inspectMedia(ffprobe, target, format);
+        } catch {
+          throw Error("File non leggibile nello ZIP: " + name);
+        }
+        if (
+          audio
+            ? item.kind !== "audio" || !item.hasAudio
+            : !item.width ||
+              !item.height ||
+              item.width > 8192 ||
+              item.height > 8192
+        )
+          throw Error("Contenuto multimediale non valido: " + name);
+        item.name = name;
+        media.set(name, item);
+        report(media.size, assets.size);
+      }
+      return assemble(manifest.tracks, media);
+    }
+    if (
+      !recovery ||
+      manifest?.schema !== "akhbar-exchange-v1" ||
+      !Array.isArray(manifest.tracks) ||
+      manifest.tracks.length < 2 ||
+      manifest.tracks.length > 500
+    )
+      return await extract(manifest, folder, limits);
+    // Isolate the assets and timestamps of each story. A failed story cannot
+    // leave half a montage or shift valid stories by its missing duration.
+    await fs.mkdir(folder);
+    const result = Timeline.empty();
+    result.news = [];
+    result.markers = [];
+    let expected = 0,
+      offset = 0;
+    for (const [i, track] of manifest.tracks.entries()) {
+      const nested = path.join(folder, String(i + 1));
+      const validOffset = track?.offset_ms === expected;
+      if (Number.isSafeInteger(track?.duration_ms))
+        expected += track.duration_ms;
+      const budget = { ...limits };
+      try {
+        if (!validOffset) throw Error("Inizio non valido");
+        const incoming = await extract(
+          { ...manifest, tracks: [{ ...track, offset_ms: 0 }] },
+          nested,
+          budget,
+          (done, total) =>
+            progress(i * total + done, manifest.tracks.length * total),
+        );
+        while (result.trackCount < incoming.trackCount)
+          Timeline.addTrack(result);
+        for (const c of incoming.clips) c.start += offset / 1000;
+        for (const m of incoming.markers) m.time += offset / 1000;
+        for (const key of ["news", "media", "markers", "clips"])
+          result[key].push(...incoming[key]);
+        offset += track.duration_ms;
+        limits.clips = budget.clips;
+      } catch (e) {
+        await fs.rm(nested, { recursive: true, force: true, maxRetries: 3 });
+        recovery.push(
+          path.basename(zipFile) +
+            " · " +
+            (i + 1) +
+            " " +
+            String(track?.title || "").slice(0, 100) +
+            " — " +
+            e.message,
+        );
+      } finally {
+        limits.bytes = Math.max(0, budget.bytes);
+      }
+    }
+    if (!result.news.length) throw Error("Nessuna notizia completa");
+    return Timeline.validate(result);
   } finally {
     zip.close();
   }
 }
 
-async function importExchange(zipFile, projects, ffprobe, progress = () => {}) {
+async function importExchange(
+  zipFile,
+  projects,
+  ffprobe,
+  progress = () => {},
+  issues,
+) {
   const file = await reserveFolder(projects, zipFile);
   const root = path.dirname(file);
   try {
@@ -288,6 +424,7 @@ async function importExchange(zipFile, projects, ffprobe, progress = () => {}) {
       ffprobe,
       progress,
       { bytes: 4096 * MiB, clips: 1000 },
+      issues,
     );
     project.assetsCollected = true;
     await collectProject(project, file);
@@ -306,6 +443,7 @@ async function appendExchanges(
   mediaRoot,
   ffprobe,
   progress = () => {},
+  { recover = false } = {},
 ) {
   if (!zipFiles.length) throw Error("Seleziona almeno uno ZIP.");
   const project = Timeline.validate(structuredClone(input));
@@ -314,7 +452,7 @@ async function appendExchanges(
   const files = [...zipFiles].sort((a, b) =>
     path.basename(a).localeCompare(path.basename(b), "it", { numeric: true }),
   );
-  if (files.length * 2 > limits.clips)
+  if (!recover && files.length * 2 > limits.clips)
     throw Error("Superato il limite di 1000 clip per progetto.");
   if (project.trackCount < 2) Timeline.addTrack(project);
   let voice = project.trackMuted.findIndex((muted, i) => !muted && i !== 1);
@@ -324,17 +462,48 @@ async function appendExchanges(
   await fs.mkdir(mediaRoot, { recursive: true });
   const root = await fs.mkdtemp(path.join(mediaRoot, "Podcast-"));
   try {
-    let offsetMs = 0;
+    const issues = [];
+    let imported = 0,
+      offsetMs = 0;
     for (const [i, file] of files.entries()) {
-      const incoming = await extractExchange(
-        file,
-        path.join(root, String(i + 1)),
-        ffprobe,
-        (done, total) => progress(done, total, i + 1, files.length),
-        limits,
-      ).catch((error) => {
-        throw Error(path.basename(file) + " — " + error.message);
-      });
+      const folder = path.join(root, String(i + 1));
+      const budget = { ...limits };
+      let incoming;
+      try {
+        incoming = await extractExchange(
+          file,
+          folder,
+          ffprobe,
+          (done, total) => progress(done, total, i + 1, files.length),
+          budget,
+          recover ? issues : null,
+        );
+        if (
+          project.media.length + incoming.media.length > 1000 ||
+          project.markers.length + incoming.markers.length > 1000 ||
+          (project.news?.length || 0) + incoming.news.length > 1000 ||
+          start + offsetMs / 1000 + Timeline.total(incoming.clips) > 604800
+        )
+          throw Error("Limiti del progetto raggiunti");
+        limits.clips = budget.clips;
+        imported++;
+      } catch (error) {
+        const message = path.basename(file) + " — " + error.message;
+        if (!recover) throw Error(message);
+        await fs.rm(folder, { recursive: true, force: true, maxRetries: 3 });
+        issues.push(message);
+        continue;
+      } finally {
+        limits.bytes = Math.max(0, budget.bytes);
+      }
+      while (project.trackCount < incoming.trackCount)
+        Timeline.addTrack(project);
+      if (voice >= 2 && incoming.trackCount > 2) {
+        voice = project.trackMuted.findIndex(
+          (muted, i) => !muted && (i === 0 || i >= incoming.trackCount),
+        );
+        if (voice < 0) voice = Timeline.addTrack(project);
+      }
       const durationMs = Math.round(Timeline.total(incoming.clips) * 1000);
       const shift = (local) =>
         start + (offsetMs + Math.round(local * 1000)) / 1000;
@@ -357,7 +526,14 @@ async function appendExchanges(
       )
         throw Error("Il montaggio supererebbe i limiti del progetto.");
     }
-    return { project: Timeline.validate(project), start };
+    if (!imported) throw Error(issues.join("\n"));
+    return {
+      project: Timeline.validate(project),
+      start,
+      issues,
+      imported,
+      totalFiles: files.length,
+    };
   } catch (error) {
     await fs.rm(root, { recursive: true, force: true, maxRetries: 3 });
     throw error;

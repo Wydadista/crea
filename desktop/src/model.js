@@ -944,7 +944,7 @@
         .filter((c) => families.has(api.sourceFamily(c)))
         .map((c) => c.id);
     },
-    retime(input, ids, speed) {
+    retime(input, ids, speed, arrange) {
       const p = JSON.parse(JSON.stringify(input));
       api.validate(p);
       const chosen = p.clips.filter((c) => ids.includes(c.id));
@@ -991,9 +991,11 @@
           newEnd = c.start + api.duration(c);
         }
       }
+      if (arrange) arrange(p);
       if (api.overlaps(p.clips))
-        throw Error(
-          "Spazio insufficiente sulla traccia: nessuna modifica applicata. Sposta le altre clip per lasciare spazio.",
+        throw Object.assign(
+          Error("Spazio insufficiente sulla traccia per la durata richiesta."),
+          { code: "RETIME_OCCUPIED" },
         );
       api.validate(p);
       return p;

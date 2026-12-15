@@ -410,6 +410,11 @@ function updateMediaCardSelection(card) {
 function renderLibrary() {
   const list = $("mediaList");
   list.classList.toggle("grid", mediaView === "grid");
+  list.classList.toggle("compactMedia", mediaView === "compact");
+  $("mediaCompact").setAttribute(
+    "aria-pressed",
+    String(mediaView === "compact"),
+  );
   list.style.setProperty("--media-columns", String(mediaColumns));
   $("mediaGrid").setAttribute("aria-pressed", String(mediaView === "grid"));
   $("mediaListView").setAttribute("aria-pressed", String(mediaView === "list"));
@@ -566,11 +571,35 @@ function snapMediaSequence(clips) {
 function addMedia(id, start, track) {
   return addMediaSequence(mediaSequence([id], start, track))[0];
 }
+function freeMediaTrack(clips) {
+  const count = Timeline.trackCount(project);
+  for (let track = 0; track <= count && track < Timeline.MAX_TRACKS; track++) {
+    if (
+      !project.trackMuted?.[track] &&
+      Timeline.canPlace(
+        project.clips,
+        clips.map((c) => ({ ...c, track })),
+      )
+    )
+      return track;
+  }
+  return -1;
+}
 function addMediaSequence(clips, newTrack = false) {
   if (!clips.length) return [];
   if (!Timeline.canPlace(project.clips, clips)) {
-    toast("Intervallo occupato: scegli uno spazio libero o un’altra traccia.");
-    return [];
+    const track = freeMediaTrack(clips);
+    if (track < 0) {
+      toast("Nessuna traccia libera per questo intervallo.");
+      return [];
+    }
+    newTrack = track === Timeline.trackCount(project);
+    for (const c of clips) c.track = track;
+    toast(
+      "Inserimento sulla traccia libera " +
+        (track + 1) +
+        ". Ctrl+Z per annullare.",
+    );
   }
   pause();
   checkpoint();
@@ -1332,6 +1361,13 @@ function bindTrack(track) {
         ? Timeline.trackCount(project) >= Timeline.MAX_TRACKS
         : !Timeline.canPlace(project.clips, clips),
     );
+    if (!draggedElement && ghost.classList.contains("invalid")) {
+      const free = freeMediaTrack(clips);
+      if (free >= 0) {
+        ghost.classList.remove("invalid");
+        ghost.textContent = "Usa traccia libera " + (free + 1);
+      }
+    }
     if (draggedElement) {
       ghost.classList.add("element-drop");
       ghost.textContent = "Nuova traccia sopra · " + fmt(c.start);
@@ -1652,13 +1688,81 @@ $("speedForm").onsubmit = (e) => {
     $("speedError").textContent = error.message;
   }
 };
+function suggestFreeTrack(speed) {
+  const ids = [...selection],
+    snapshot = JSON.stringify(project);
+  const chosen = project.clips.filter((c) => ids.includes(c.id));
+  if (
+    !chosen.length ||
+    chosen.some(
+      (c) =>
+        c.track !== chosen[0].track ||
+        c.story ||
+        c.broadcast ||
+        c.linkId ||
+        c.groupId,
+    )
+  )
+    return false;
+  let track;
+  const next = Timeline.retime(project, ids, speed, (p) => {
+    const moving = p.clips.filter((c) => ids.includes(c.id));
+    track = freeMediaTrack(moving);
+    if (track < 0)
+      throw Error("Nessuna traccia disponibile per questo intervallo.");
+    if (track === Timeline.trackCount(p)) Timeline.addTrack(p);
+    for (const c of moving) {
+      if (project.trackMuted[c.track]) c.muted = true;
+      c.track = track;
+    }
+  });
+  const prompt = "Durata maggiore dello spazio libero. ";
+  const button = el(
+    "button",
+    "primary",
+    "Sposta sulla traccia " + (track + 1) + " e applica",
+  );
+  button.type = "button";
+  const dialog = $("speedDialog").open;
+  if (dialog) $("speedError").textContent = prompt;
+  else toast(prompt);
+  const parent = dialog ? $("speedError") : $("toast");
+  parent.append(button);
+  const field = $("speedDialogValue").value;
+  button.onclick = () => {
+    if (
+      JSON.stringify(project) !== snapshot ||
+      JSON.stringify([...selection]) !== JSON.stringify(ids) ||
+      (dialog && field !== $("speedDialogValue").value)
+    ) {
+      parent.textContent = "Selezione o valore cambiato. Ripeti l’operazione.";
+      return;
+    }
+    pause();
+    checkpoint();
+    project = next;
+    if (dialog) $("speedDialog").close();
+    $("toast").hidden = true;
+    resetPlayers();
+    render();
+  };
+  return true;
+}
 function changeSpeed(speed) {
   if (!selection.size) return;
   pause();
   try {
     const ids = [...selection];
-    const next = Timeline.retime(project, ids, speed);
-    News.adapt(next, project);
+    let next;
+    try {
+      next = News.retime(project, ids, speed);
+    } catch (err) {
+      if (err.code === "RETIME_OCCUPIED" && suggestFreeTrack(speed)) {
+        properties();
+        return false;
+      }
+      throw err;
+    }
     if (JSON.stringify(next) === JSON.stringify(project)) return true;
     checkpoint();
     project = next;
@@ -2019,9 +2123,9 @@ function applyTrackGeometry() {
     if (!row || !label) continue;
     row.style.height = label.style.height = height + "px";
     label.classList.toggle("compact-track", height < 64);
-    for (const block of Timeline.groups(project.clips).filter(
-      (b) => b.track === track,
-    )) {
+    for (const block of (
+      window.NewsUI?.blocks() ?? Timeline.groups(project.clips)
+    ).filter((b) => b.track === track)) {
       const node = [...row.children].find(
         (n) => n.dataset.id === block.members[0].id,
       );
@@ -4376,6 +4480,14 @@ if (!localStorage.getItem("akhbar-compact-timeline")) {
   localStorage.setItem("crea-panels", JSON.stringify(panelLayout));
 }
 let expandedTimelineHeight = 320;
+$("fitTracks").onclick = () => {
+  const space = $("timelineScroll").clientHeight - $("ruler").offsetHeight - 2;
+  const count = Math.max(1, Timeline.trackCount(project));
+  const target = Math.floor(space / count);
+  setAllTrackHeights(Math.min(100, target), true);
+  if (target < Timeline.MIN_TRACK_HEIGHT)
+    toast("Altezza minima raggiunta. Scorri per vedere le altre tracce.");
+};
 $("compactTimeline").onclick = () => {
   if (panelLayout.timeline > 180) {
     expandedTimelineHeight = panelLayout.timeline;
@@ -4399,7 +4511,7 @@ function applyPanels() {
     String(panelLayout.timeline <= 180),
   );
   $("compactTimeline").textContent =
-    panelLayout.timeline <= 180 ? "↕ Espandi" : "↕ Compatta";
+    panelLayout.timeline <= 180 ? "↕ +" : "↕ −";
 }
 function panelHandle(parent, cls, key, sign, min, max) {
   const h = el("div", "panel-resizer " + cls);
@@ -4605,6 +4717,7 @@ $("sourceDialog").onclose = () => {
 for (const [id, view] of [
   ["mediaGrid", "grid"],
   ["mediaListView", "list"],
+  ["mediaCompact", "compact"],
 ]) {
   $(id).onclick = () => {
     mediaView = view;
@@ -4957,13 +5070,20 @@ studio.onExchangeProgress(({ done, total, index, count }) => {
     (count > 1 ? "ZIP " + index + " di " + count + " · " : "") +
     done + " / " + total + " file verificati";
 });
-function applyAppendedExchange({ project: next, start }) {
+function applyAppendedExchange({ project: next, start }, libraryOnly) {
   const previousMedia = project.media.length;
   checkpoint();
   project = next;
   time = start;
   selection.clear();
   selectedMediaIds.clear();
+  if (libraryOnly) {
+    renderLibrary();
+    $("undoBtn").disabled = false;
+    $("redoBtn").disabled = true;
+    updateProjectTitle();
+    return;
+  }
   const preparation = beginPreviewPreparation("Preparazione delle anteprime");
   render();
   revealHead();
@@ -4976,7 +5096,9 @@ function importWorkZip(append, libraryOnly = false) {
     async () => {
       const dialog = $("previewPreparation");
       $("previewPreparationTitle").textContent = append
-        ? "Aggiunta alla timeline"
+        ? libraryOnly
+          ? "Importazione nella raccolta"
+          : "Aggiunta alla timeline"
         : "Importazione progetto ChatGPT Work";
       $("previewPreparationPhase").textContent =
         "Controllo di audio, immagini e tempi…";
@@ -5004,9 +5126,32 @@ function importWorkZip(append, libraryOnly = false) {
         fitTimeline = true;
         $("timelineScroll").scrollLeft = 0;
       }
-      if (append) NewsUI.prepare(data, libraryOnly);
-      if (append) applyAppendedExchange(data);
-      else applyOpened(data);
+      if (append) {
+        const count = data.project.news.length - (project.news?.length || 0);
+        const backup = libraryOnly ? null : clone(data.project);
+        try {
+          NewsUI.prepare(data, libraryOnly);
+        } catch (error) {
+          if (!backup) throw error;
+          data.project = backup;
+          libraryOnly = true;
+          NewsUI.prepare(data, true);
+          data.issues.push(
+            "Montaggio rimandato. Le notizie sono in Raccolta. " +
+              error.message,
+          );
+        }
+        if (data.issues?.length)
+          await showAppDialog({
+            title: "Importazione parziale",
+            message: count + " notizie disponibili. " + data.issues.join("\n"),
+            detail:
+              "I file validi sono stati conservati. Puoi annullare con Ctrl+Z.",
+            buttons: ["Continua"],
+          });
+        applyAppendedExchange(data, libraryOnly);
+      } else applyOpened(data);
+      NewsUI.resetView();
       $("railZip").click();
     },
     { append },

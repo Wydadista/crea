@@ -1,3 +1,10 @@
+# AKhbar Studio 0.6.1
+
+- La raccolta ZIP mostra foto e titolo con un menu ⋯ per riga. Puoi allargarla oppure importare direttamente in timeline.
+- I titoli PNG separati vengono importati come grafica. L’importazione recupera le notizie valide delle selezioni miste e segnala gli scarti.
+- Il cambio di velocità delle notizie collegate riallinea la scaletta. Il montaggio cerca spazio senza spostare le clip estranee.
+- [Guida ai comandi](SCALETTA.md)
+
 # AKhbar studio 0.6.0
 
 Nuova raccolta ZIP e scaletta, notizie collegate, adattamento foto, regia con stacchetti alternati, controllo progetto, livelli voce e capitoli. [Guida pratica](SCALETTA.md).

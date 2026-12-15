@@ -4,7 +4,7 @@
     T = Timeline,
     rail = el("button", "", "📦"),
     pane = el("div"),
-    list = el("div"),
+    list = el("div", "zipList"),
     tools = el("div"),
     collapsed = new Set();
   rail.id = "railZip";
@@ -40,6 +40,51 @@
     s.onchange = safe(() => change(s.value));
     return s;
   }
+  function popup(button, menu, label) {
+    menu.popover = "auto";
+    menu.classList.add("newsPopup");
+    menu.setAttribute("aria-label", label);
+    button.setAttribute("aria-label", label);
+    button.setAttribute("aria-expanded", "false");
+    button.title = label;
+    button.onclick = (e) => {
+      e.stopPropagation();
+      if (menu.matches(":popover-open")) return menu.hidePopover();
+      menu.showPopover({ source: button });
+      const box = button.getBoundingClientRect();
+      const left =
+        box.right + 6 + menu.offsetWidth < innerWidth
+          ? box.right + 6
+          : box.left - menu.offsetWidth - 6;
+      menu.style.left = Math.max(6, left) + "px";
+      menu.style.top =
+        Math.max(6, Math.min(box.top, innerHeight - menu.offsetHeight - 8)) +
+        "px";
+      menu.querySelector("button,select")?.focus();
+    };
+    menu.ontoggle = () =>
+      button.setAttribute(
+        "aria-expanded",
+        String(menu.matches(":popover-open")),
+      );
+    menu.addEventListener(
+      "click",
+      (e) => {
+        if (e.target.closest("button") && menu.matches(":popover-open"))
+          menu.hidePopover();
+      },
+      true,
+    );
+    menu.addEventListener("change", () => menu.hidePopover());
+    menu.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        menu.hidePopover();
+        button.focus();
+      }
+      e.stopPropagation();
+    });
+  }
+  window.compactMenu = popup;
   const search = el("input");
   search.placeholder = "Cerca notizia…";
   search.oninput = () => paint();
@@ -66,34 +111,62 @@
       mode = "order";
       paint();
     });
-  tabs.append(
-    library,
-    line,
-    btn("⚙", configure, "Sigle, separatori, logo e musica"),
+  const more = el("button", "newsMore", "⋯");
+  const expand = btn(
+    "⤢",
+    () => {
+      const on = pane.classList.toggle("zipWide");
+      expand.textContent = on ? "↙" : "⤢";
+      expand.title = on ? "Riduci raccolta" : "Allarga raccolta";
+      expand.setAttribute("aria-pressed", String(on));
+    },
+    "Allarga raccolta",
   );
+  expand.id = "zipExpand";
+  tabs.append(library, line, expand, more);
+  popup(more, tools, "Strumenti della puntata");
   const imp = btn(
-    "＋ Importa ZIP",
+    "＋ ZIP",
     () => importWorkZip(true, true),
-    "Importa nella raccolta senza modificare la timeline",
+    "Importa uno o più ZIP nella raccolta",
   );
   imp.className = "import";
-  const stats = el("p", "hint"),
-    actions = el("div", "newsActions");
-  pane.append(
-    el("h2", "", "Importa ZIP"),
-    imp,
-    tabs,
-    stats,
-    search,
-    orderBy,
-    actions,
-    list,
-    tools,
+  const direct = btn(
+    "ZIP → Timeline",
+    () => importWorkZip(true),
+    "Importa e monta subito tutti gli ZIP selezionati",
   );
+  direct.className = "primary";
+  const imports = el("div", "newsActions");
+  imports.append(imp, direct);
+  const stats = el("div", "zipStats"),
+    actions = el("div", "newsActions"),
+    filters = el("div", "zipFilters");
+  filters.append(search, orderBy);
+  pane.append(tabs, imports, filters, actions, list, stats, tools);
+  list.addEventListener("scroll", () =>
+    list.querySelector(":popover-open")?.hidePopover(),
+  );
+  document.addEventListener("keydown", (e) => {
+    if (
+      e.key === "Escape" &&
+      !pane.hidden &&
+      pane.classList.contains("zipWide") &&
+      !document.querySelector("dialog[open],:popover-open")
+    )
+      expand.click();
+  });
+  function resetView() {
+    mode = "library";
+    search.value = "";
+    list.scrollTop = 0;
+  }
   function apply(fn, layout = false) {
     pause();
     const p = clone(project),
       order = N.rows(p);
+    if (!order.length)
+      p.newsStart = T.total(p.clips.filter((c) => !c.broadcast));
     fn(p, order);
     if (layout) N.schedule(p, order);
     if (!T.canPlace([], p.clips))
@@ -177,6 +250,8 @@
     if (only) {
       p.clips = p.clips.filter((c) => !added.has(c.story));
       p.markers = p.markers.filter((m) => !added.has(m.story));
+      for (const k of ["trackCount", "trackHeights", "trackMuted"])
+        p[k] = clone(project[k]);
       data.start = time;
     } else {
       for (const r of fresh) if (p.show?.titles) N.title(p, r);
@@ -210,7 +285,16 @@
     safe(() => insert(id, i))();
     return true;
   }
-  window.NewsUI = { blocks, moving, prepare, toggle, reorderAt, take, insert };
+  window.NewsUI = {
+    resetView,
+    blocks,
+    moving,
+    prepare,
+    toggle,
+    reorderAt,
+    take,
+    insert,
+  };
   const mime = "application/akhbar-news";
   function drop(node, where) {
     for (const type of ["dragover", "drop"])
@@ -236,7 +320,7 @@
   });
   function preview(r) {
     const cs = r.saved,
-      source = cs.find((c) => mediaOf(c)?.kind === "image"),
+      source = cs.find((c) => !c.newsOverlay && mediaOf(c)?.kind === "image"),
       d = el("dialog", "newsDialog"),
       img = el("img"),
       audio = el("audio");
@@ -257,17 +341,36 @@
       const c =
         cs.find(
           (c) =>
+            !c.newsOverlay &&
             mediaOf(c)?.kind === "image" &&
             at >= c.start &&
             at < c.start + T.duration(c),
         ) || source;
       if (c && img.src !== mediaOf(c).url) img.src = mediaOf(c).url;
     };
-    audio.ontimeupdate = show;
-    show();
+
+    const stage = el("div", "zipStage");
+    stage.append(img);
+    const layers = cs
+      .filter((c) => c.newsOverlay)
+      .map((c) => {
+        const layer = el("img");
+        layer.src = mediaOf(c).url;
+        stage.append(layer);
+        return [layer, c];
+      });
+    audio.ontimeupdate = () => {
+      show();
+      const at = voice
+        ? voice.start + (audio.currentTime - voice.in) / (voice.speed || 1)
+        : 0;
+      for (const [layer, c] of layers)
+        layer.hidden = at < c.start || at >= c.start + T.duration(c);
+    };
+    audio.ontimeupdate();
     d.append(
       el("h2", "", r.title),
-      img,
+      stage,
       audio,
       btn("Chiudi", () => d.close()),
     );
@@ -289,10 +392,12 @@
       dur = (r) =>
         N.span(N.clips(project, r).length ? N.clips(project, r) : r.saved).d;
     stats.textContent =
+      all.length +
+      " notizie · " +
       a.length +
       " in scaletta · " +
       N.clock(T.total(project.clips)) +
-      " totali";
+      "";
     const lib = mode === "library";
     orderBy.hidden = !lib;
     library.classList.toggle("primary", lib);
@@ -322,11 +427,8 @@
         }),
         btn("Riallinea", () => ordered(() => {})),
       );
-    const opened = new Set(
-      [...list.querySelectorAll("details[open]")].map(
-        (node) => node.parentElement.dataset.story,
-      ),
-    );
+    const scroll = list.scrollTop;
+
     list.replaceChildren();
     const visible = lib
       ? [...all].sort((a, b) =>
@@ -342,18 +444,28 @@
       const i = a.indexOf(r),
         live = i >= 0,
         cs = live ? N.clips(project, r) : r.saved,
-        pics = cs.filter((c) => mediaOf(c)?.kind === "image"),
+        pics = cs.filter((c) => !c.newsOverlay && mediaOf(c)?.kind === "image"),
         start = N.span(cs).start;
       const card = el("article", "zipCard"),
-        head = el("div", "newsHead"),
+        head = el("button", "newsHead"),
         img = el("img"),
         b = el("b", "", (live ? i + 1 + " · " : "") + r.title);
       card.dataset.story = r.id;
       b.dir = "auto";
+      img.loading = "lazy";
+      const menu = el("div"),
+        options = el("button", "newsMore", "⋯");
+      popup(options, menu, "Opzioni · " + r.title);
+      head.title = (live ? "Vai a " : "Anteprima · ") + r.title;
+      head.onclick = safe(() => (live ? jump(start) : preview(r)));
+      card.classList.toggle("inUse", live);
+      card.append(head, options, menu);
+      if (r.locked) b.prepend("🔒 ");
+      if (r.excluded) b.prepend("⏸ ");
+      menu.append(el("b", "", r.title));
       if (pics.length) img.src = mediaOf(pics[0]).url;
       head.append(img, b);
-      card.append(
-        head,
+      menu.append(
         el(
           "p",
           "hint",
@@ -373,16 +485,16 @@
           (o) => o !== r && o.title.toLowerCase() === r.title.toLowerCase(),
         )
       )
-        card.append(el("small", "", "Possibile duplicato"));
+        menu.append(el("small", "", "Possibile duplicato"));
       card.draggable = true;
       card.ondragstart = (e) => e.dataTransfer.setData(mime, r.id);
       if (live) {
         drop(card, () => i);
-        head.ondblclick = () => jump(start);
       }
       const bar = el("div", "newsActions");
-      card.append(bar);
-      if (lib) bar.append(btn("▶", () => preview(r), "Anteprima sorgente"));
+      menu.append(bar);
+      if (lib)
+        bar.append(btn("▶ Anteprima", () => preview(r), "Anteprima sorgente"));
       if (!live)
         bar.append(
           btn(r.excluded ? "Ripristina" : "＋ Aggiungi", () =>
@@ -393,7 +505,7 @@
         bar.append(
           btn("Vai", () => jump(start)),
           btn(
-            "−",
+            "Togli dalla timeline",
             () => take(r.id),
             "Togli dalla timeline e conserva il montaggio",
           ),
@@ -401,7 +513,7 @@
         if (!lib) {
           bar.append(
             btn(
-              r.locked ? "🔒" : "🔓",
+              r.locked ? "Sblocca posizione" : "Blocca posizione",
               () =>
                 apply((p) => {
                   find(p, r.id).locked = !r.locked;
@@ -413,11 +525,12 @@
               toggle(r.id),
             ),
           );
-          if (i > 0) bar.append(btn("↑", () => insert(r.id, i - 1)));
-          if (i < a.length - 1) bar.append(btn("↓", () => insert(r.id, i + 1)));
+          if (i > 0) bar.append(btn("↑ Sposta su", () => insert(r.id, i - 1)));
+          if (i < a.length - 1)
+            bar.append(btn("↓ Sposta giù", () => insert(r.id, i + 1)));
         }
         const edit = el("details");
-        edit.open = opened.has(r.id);
+
         edit.append(el("summary", "", "Modifica notizia"));
         const linked = cs.some((c) => !c.freeNews);
         edit.append(
@@ -439,7 +552,13 @@
               }
             });
           }),
-          btn("＋ Titolo modificabile", () => apply((p) => N.title(p, r))),
+          ...(cs.some((c) => c.newsOverlay || c.newsTitle)
+            ? []
+            : [
+                btn("＋ Titolo modificabile", () =>
+                  apply((p) => N.title(p, r)),
+                ),
+              ]),
         );
         edit.append(
           select(
@@ -479,15 +598,15 @@
                 }),
             ),
           );
-        card.append(edit);
+        edit.open = true;
+        menu.append(edit);
       }
       if (lib)
         bar.append(
           btn(
-            "🗑",
+            "Elimina dalla raccolta",
             async () => {
-              if (live)
-                throw Error("Prima togli la notizia dalla timeline con −");
+              if (live) throw Error("Prima togli la notizia dalla timeline");
               if (
                 (await showAppDialog({
                   message: "Eliminare dalla raccolta? " + r.title,
@@ -510,8 +629,13 @@
             "Elimina dalla raccolta",
           ),
         );
+      card.oncontextmenu = (e) => {
+        e.preventDefault();
+        options.click();
+      };
       list.append(card);
     }
+    list.scrollTop = scroll;
     if (!list.children.length)
       list.append(
         el(
@@ -526,6 +650,9 @@
   const renderBefore = renderTimeline;
   let refresh;
   renderTimeline = function () {
+    document
+      .querySelectorAll(".newsEmpty")
+      .forEach((n) => n.classList.remove("newsEmpty"));
     renderBefore();
     if (collapsed.size) {
       for (let i = 0; i < T.trackCount(project); i++) {
@@ -538,13 +665,20 @@
           project.clips.some((c) => c.track === i && collapsed.has(c.story))
         ) {
           row.style.height = label.style.height = "0px";
+          row.classList.add("newsEmpty");
+          label.classList.add("newsEmpty");
         }
       }
     }
+    if (collapsed.size) alignTimelineBase();
     if (!pane.hidden) {
       clearTimeout(refresh);
       refresh = setTimeout(() => {
-        paint();
+        if (
+          !pane.querySelector(":popover-open") &&
+          !list.matches(":has(:active)")
+        )
+          paint();
       }, 130);
     }
   };
@@ -774,7 +908,7 @@
       }
     }),
   );
-  tools.className = "newsTools";
+  tools.classList.add("newsTools");
   const link = btn(
     "🔗",
     () => {

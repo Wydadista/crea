@@ -1,9 +1,17 @@
-# AKhbar Studio 0.6.0 · Montaggio della puntata
+# AKhbar Studio 0.6.1 · Montaggio della puntata
+
+## Montaggio rapido
+
+1. Apri **Importa ZIP → ZIP → Timeline** e seleziona i pacchetti della puntata. Il programma usa l’ordine numerico dei nomi. Verifica eventuali avvisi sui file scartati. Se un pacchetto è già in raccolta, usa **Aggiungi tutte** per inserire le notizie disponibili senza una seconda importazione.
+2. Il bordo verde segnala le notizie in timeline. Per allargare la raccolta usa ⤢. Le opzioni di una notizia sono nel menu ⋯ della sua riga. Il menu ⋯ in alto contiene i comandi della puntata. In **Media** il pulsante ≡ attiva l’elenco compatto.
+3. **Adatta tracce** regola l’altezza delle righe, fino al minimo di 32 pixel. **Adatta durata** regola lo zoom orizzontale. Usa **↕** per ridurre il pannello della timeline e ripristinarlo.
+4. Se cambi la velocità della voce di una notizia collegata, le notizie successive scorrono e gli stacchetti si riposizionano. Le foto vengono adattate in proporzione se non hai scelto una modalità diversa. Con **Manuale** conservi le durate delle foto. Una grafica a tutta durata segue la voce. Con Ctrl+Z puoi annullare.
+5. I vecchi progetti mantengono le clip esistenti. Per recuperare una grafica che la 0.6.0 aveva ignorato, importa lo ZIP originale in una nuova puntata o sostituisci la singola notizia.
 
 ## Prima configurazione degli stacchetti
 
 1. In un progetto di prova importa il video lungo e il suo eventuale audio. Seleziona le clip sulla timeline e usa **Transizioni → Salva selezione come stacchetto**. Chiamalo **Lungo**. Ripeti per **Normale** e, se serve, per il terzo. Serve almeno un video o un’immagine per ciascuno.
-2. Apri il progetto della puntata. In **Importa ZIP → ⚙ Sigle e separatori** assegna i nomi salvati ai rispettivi campi. Lascia attiva **Chiudi con il normale**. I nomi dei preset vengono riproposti nei nuovi progetti. Premi **Applica alla scaletta**.
+2. Apri il progetto della puntata. In **Importa ZIP → ⋯ in alto → Sigle e separatori** assegna i nomi salvati ai rispettivi campi. Lascia attiva **Chiudi con il normale**. I nomi dei preset vengono riproposti nei nuovi progetti. Premi **Applica alla scaletta**.
 3. Se vuoi, scegli anche una sigla iniziale e finale. Per il logo e il sottofondo importa prima un’immagine e un file audio in Media. La musica riparte da capo se è più corta della puntata. Si abbassa durante le clip voce, con rampe di 250 ms. Anche le pause interne a una clip voce restano attenuate.
 
 | Puntata | Sequenza con chiusura attiva |
@@ -16,10 +24,10 @@ La sigla iniziale precede la prima notizia. La sigla finale segue la chiusura. C
 
 ## Raccolta e scaletta
 
-- **Importa ZIP** mette uno o più pacchetti nella raccolta. Il comando File → Aggiungi ZIP alla timeline continua a inserirli direttamente. Ogni voce di timeline.json diventa una notizia, anche nei pacchetti multipli. Gli ZIP precedenti restano validi. I progetti già montati prima della 0.6 conservano le vecchie clip senza ricostruire automaticamente le schede.
-- Cerca e ordina i titoli nella raccolta. Il triangolo apre l’anteprima dei materiali. Trascina la scheda sulla timeline oppure usa **Aggiungi tutte**. I titoli uguali vengono segnalati, senza scartare automaticamente le edizioni aggiornate.
-- In **Scaletta** trascina le schede o usa le frecce. Fai doppio clic sul titolo per raggiungere la notizia. Il lucchetto protegge la posizione nelle operazioni della scaletta. **Escludi** conserva il montaggio fuori dalla puntata. **Ripristina** lo reinserisce. Il meno rimuove dalla timeline. Il cestino elimina dalla raccolta dopo la rimozione dalla timeline.
-- **Compatta** ed **Espandi** cambiano la vista. Fai doppio clic sulla clip per cambiare una sola notizia. Trascina un blocco compatto su un altro per cambiare posizione. **Riallinea** ricostruisce la sequenza dopo spostamenti manuali. Se le tracce sono occupate da clip esterne, spostale prima di riallineare.
+- **Importa ZIP → ＋ ZIP** mette uno o più pacchetti nella raccolta. Il comando File → Aggiungi ZIP alla timeline continua a inserirli direttamente. Ogni voce di timeline.json diventa una notizia, anche nei pacchetti multipli. Gli ZIP precedenti restano validi. I progetti già montati prima della 0.6 conservano le vecchie clip senza ricostruire automaticamente le schede.
+- Cerca e ordina i titoli nella raccolta. Clicca sulla miniatura per vedere l’anteprima delle notizie disponibili o per raggiungere quelle in timeline. Usa ⋯ per le altre azioni. Trascina la scheda sulla timeline oppure usa **Aggiungi tutte**. I titoli uguali vengono segnalati, senza scartare automaticamente le edizioni aggiornate.
+- In **Scaletta** trascina le schede o usa le frecce. Fai clic sul titolo per raggiungere la notizia. Il lucchetto protegge la posizione nelle operazioni della scaletta. **Escludi** conserva il montaggio fuori dalla puntata. **Ripristina** lo reinserisce. Scegli **⋯ → Togli dalla timeline** per conservare la notizia in raccolta. A quel punto puoi anche eliminarla dalla raccolta.
+- **Compatta** ed **Espandi** cambiano la vista. Fai doppio clic sulla clip per cambiare una sola notizia. Trascina un blocco compatto su un altro per cambiare posizione. **Riallinea** ricostruisce la sequenza dopo spostamenti manuali. In caso di conflitti il programma cerca una traccia libera per la notizia, lasciando ferme le clip esterne.
 - In dettaglio il corpo della clip sposta anche le altre clip collegate. I bordi e il tasto Canc intervengono sulla selezione. Usa 🔗 per scollegare una clip dagli spostamenti manuali. La scheda conserva l’appartenenza alla notizia per il riordino della scaletta. Per aggiungere una foto, inseriscila in una traccia libera e usa **Modifica notizia → Collega selezione**.
 - In **Modifica notizia** scegli la distribuzione delle foto. La scelta viene applicata subito e richiamata quando modifichi la durata della voce. Con **Manuale** le durate restano indipendenti.
 - I PNG con testo incorporato restano invariati. Per le foto pulite usa **Titolo modificabile** oppure attiva la creazione dei titoli in Regia. Puoi modificare testo e durata sulla traccia dedicata. Disattivare l’opzione conserva i titoli già inseriti.

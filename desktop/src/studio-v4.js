@@ -66,6 +66,24 @@ renderLibrary = function () {
       e.stopPropagation();
       safe(() => removeLibraryMedia(card.dataset.mediaId))();
     };
+    if (mediaView === "compact" && window.compactMenu) {
+      const menu = el("div"),
+        more = el("button", "newsMore", "⋯"),
+        add = card.querySelector(".add-media");
+      const m = project.media.find((m) => m.id === card.dataset.mediaId);
+      const preview = el("button", "", "Anteprima");
+      preview.onclick = () => showSource(m);
+      add.textContent = "Aggiungi alla timeline";
+      button.textContent = "Rimuovi dal progetto";
+      menu.append(preview, add, button);
+      card.append(more, menu);
+      compactMenu(more, menu, "Opzioni · " + m.name);
+      card.oncontextmenu = (e) => {
+        e.preventDefault();
+        more.click();
+      };
+      continue;
+    }
     card.querySelector(".media-poster").append(button);
     card.oncontextmenu = (e) => {
       e.preventDefault();

@@ -99,6 +99,36 @@ const { execFileSync } = require("node:child_process");
     await cdp.send("Input.dispatchDragEvent", { type: "drop", ...drag });
     await page.waitForFunction(() => project.media.length === 4);
     await cdp.detach();
+    await page.click("#mediaCompact");
+    await page.locator(".compactMedia .newsMore").first().click();
+    await page
+      .locator(".compactMedia .newsPopup:popover-open")
+      .getByText("Aggiungi alla timeline")
+      .click();
+    await page.waitForFunction(() => project.clips.length === 1);
+    await page.evaluate(() => addMedia(project.media[0].id, 0, 0));
+    assert.deepEqual(
+      await page.evaluate(() => project.clips.map((c) => c.track)),
+      [0, 1],
+    );
+    await page.click("#undoBtn");
+    await page.click("#undoBtn");
+    await page.evaluate(() => {
+      addMedia(project.media[0].id, 0, 0);
+      addMedia(project.media[1].id, 1, 0);
+      selectIds([project.clips[0].id]);
+      changeSpeed(0.5);
+    });
+    await page.locator("#toast button").click();
+    assert.deepEqual(
+      await page.evaluate(() => project.clips.map((c) => [c.track, c.speed])),
+      [
+        [1, 0.5],
+        [0, 1],
+      ],
+    );
+    for (let i = 0; i < 3; i++) await page.click("#undoBtn");
+    await page.click("#mediaGrid");
     for (let i = 0; i < files.length; i++) {
       await page.evaluate((i) => showSource(project.media[i]), i);
       await page.waitForFunction(

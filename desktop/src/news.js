@@ -52,7 +52,7 @@
     const cs = clips(p, r),
       audio = cs.filter((c) => c.voiceNews),
       pics = cs
-        .filter((c) => kind(p, c) === "image")
+        .filter((c) => !c.newsOverlay && kind(p, c) === "image")
         .sort((a, b) => a.start - b.start);
     if (!audio.length || !pics.length) throw Error("Servono voce e foto.");
     const { start, d } = span(audio),
@@ -76,7 +76,7 @@
   function title(p, r) {
     const cs = clips(p, r),
       { start, d } = span(cs);
-    if (cs.some((c) => c.newsTitle)) return;
+    if (cs.some((c) => c.newsTitle || c.newsOverlay)) return;
     const m = {
       id: id(),
       kind: "annotation",
@@ -133,6 +133,109 @@
       duration: preset.duration,
       clips: content.clips,
     };
+  }
+  // Keep external clips fixed. If necessary, relocate a whole story lane
+  // instead of moving individual frames or adding one track per clip.
+  function allocate(p, order) {
+    if (!T.overlaps(p.clips)) return;
+    const managed = new Set(order.map((r) => r.id));
+    const occupied = p.clips.filter((c) => !managed.has(c.story));
+    const kinds = new Map(p.media.map((m) => [m.id, m.kind]));
+    for (const r of order) {
+      const groups = new Map();
+      for (const c of clips(p, r)) {
+        if (!groups.has(c.track)) groups.set(c.track, []);
+        groups.get(c.track).push(c);
+      }
+      let lastVisual = -1;
+      for (const [original, group] of [...groups].sort(([a], [b]) => a - b)) {
+        if (T.overlaps(group))
+          throw Error(
+            "Controlla i tagli interni di “" +
+              r.title +
+              "”. Due clip occupano lo stesso intervallo.",
+          );
+        const visual = group.some((c) => kinds.get(c.mediaId) !== "audio");
+        const floor = visual ? lastVisual + 1 : 0;
+        const fits = (n) =>
+          n >= floor &&
+          n < T.MAX_TRACKS &&
+          !!p.trackMuted?.[original] === !!p.trackMuted?.[n] &&
+          T.canPlace(
+            occupied,
+            group.map((c) => ({ ...c, track: n })),
+          );
+        let track = original;
+        if (!fits(track)) {
+          track = floor;
+          while (track < T.MAX_TRACKS && !fits(track)) track++;
+          if (track === T.MAX_TRACKS)
+            throw Error("Nessuna traccia compatibile per “" + r.title + "”.");
+        }
+        while (T.trackCount(p) <= track) T.addTrack(p);
+        for (const c of group) {
+          c.track = track;
+          for (const segment of c.joinedSegments || []) segment.track = track;
+        }
+        if (visual) lastVisual = track;
+        occupied.push(...group);
+      }
+    }
+  }
+  function retime(input, ids, speed) {
+    const chosen = input.clips.filter((c) => ids.includes(c.id));
+    if (
+      !chosen.length ||
+      !chosen.every(
+        (c) =>
+          c.story && !c.freeNews && input.news?.some((r) => r.id === c.story),
+      )
+    )
+      return T.retime(input, ids, speed);
+    const order = rows(input).map((r) => r.id);
+    return T.retime(input, ids, speed, (p) => {
+      const old = new Map(input.clips.map((c) => [c.id, c]));
+      for (const r of p.news) {
+        const cs = clips(p, r);
+        if (!cs.some((c) => ids.includes(c.id))) continue;
+        const before = cs.map((c) => old.get(c.id));
+        // Move following cuts within each affected lane, preserving gaps.
+        for (const track of new Set(cs.map((c) => c.track))) {
+          let delta = 0;
+          for (const c of cs
+            .filter((c) => c.track === track)
+            .sort((a, b) => old.get(a.id).start - old.get(b.id).start)) {
+            const prev = old.get(c.id);
+            c.start = prev.start + delta;
+            delta += T.duration(c) - T.duration(prev);
+          }
+        }
+        const audio = cs.filter((c) => c.voiceNews);
+        if (!audio.some((c) => ids.includes(c.id))) continue;
+        const prev = span(before.filter((c) => c.voiceNews)),
+          next = span(audio);
+        if (
+          r.fit !== "manual" &&
+          !cs.some((c) => c.freeNews) &&
+          cs.some((c) => !c.newsOverlay && kind(p, c) === "image")
+        )
+          fit(p, r, r.fit || "ratio");
+        for (const c of cs.filter(
+          (c) => !c.freeNews && (c.newsOverlay || c.newsTitle),
+        )) {
+          const source = old.get(c.id);
+          if (
+            Math.abs(source.start - prev.start) < 0.001 &&
+            Math.abs(T.duration(source) - prev.d) < 0.001
+          )
+            c.out = c.in + next.d * (c.speed || 1);
+        }
+      }
+      schedule(
+        p,
+        order.map((key) => p.news.find((r) => r.id === key)),
+      );
+    });
   }
   function schedule(p, order = rows(p), at = p.newsStart ?? 0) {
     const cfg = p.show || {};
@@ -210,6 +313,7 @@
       else if (cfg.close !== false) reserve("normal");
     });
     if (order.length) reserve("outro");
+    allocate(p, order);
     const finish = t;
     for (const [role, start] of breaks) {
       t = start;
@@ -330,7 +434,7 @@
                 !c.muted &&
                 !p.trackMuted?.[c.track] &&
                 T.hasVolume(c)
-              : ["image", "video"].includes(kind(p, c)),
+              : !c.newsOverlay && ["image", "video"].includes(kind(p, c)),
           )
           .sort((a, b) => a.start - b.start);
         let t = start;
@@ -385,6 +489,7 @@
     title,
     assign,
     schedule,
+    retime,
     adapt,
     check,
     clock,

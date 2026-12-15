@@ -793,11 +793,33 @@ ipcMain.handle("import-exchange", async (event, current) => {
     const mediaRoot = projectPath
       ? path.join(path.dirname(projectPath), "Media")
       : path.join(projects, "Importazioni");
-    return appendExchanges(result.filePaths, current, mediaRoot, binaries.ffprobe, progress);
+    return appendExchanges(
+      result.filePaths,
+      current,
+      mediaRoot,
+      binaries.ffprobe,
+      progress,
+      { recover: true },
+    );
   }
+  const issues = [];
   const { file, project } = await importExchange(
-    result.filePaths[0], projects, binaries.ffprobe, progress,
-  );
+    result.filePaths[0],
+    projects,
+    binaries.ffprobe,
+    progress,
+    issues,
+  ).catch((e) => {
+    throw Error([e.message, ...issues].join("\n"));
+  });
+  if (issues.length)
+    await dialog.showMessageBox(win, {
+      type: "warning",
+      title: "Importazione parziale",
+      message: project.news.length + " notizie aperte",
+      detail: issues.join("\n"),
+      buttons: ["Continua"],
+    });
   return activateProject(file, project);
 });
 ipcMain.handle("open-project", async (_e, recent) => {

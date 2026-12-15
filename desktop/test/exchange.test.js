@@ -318,3 +318,96 @@ test("Scaletta: esporta MP4 dopo riordino, due stacchetti, logo e sottofondo", a
   for (const stream of streams)
     assert.ok(Math.abs(Number(stream.duration) - 5.68) < 0.08);
 });
+
+test("raccolta ZIP: notizie valide e grafica separata anche con un archivio rotto e una foto mancante", async (t) => {
+  const N = require("../src/news");
+  const { manifest, assets, projects, file } = await setup(t, 1000);
+  const overlay = "01/grafica/titolo.png";
+  const { stdout } = await run(
+    binaries.ffmpeg,
+    [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=white@0:s=320x180,format=rgba,drawbox=x=0:y=0:w=80:h=180:color=white@1:t=fill:replace=1",
+      "-frames:v",
+      "1",
+      "-vcodec",
+      "png",
+      "-f",
+      "image2pipe",
+      "-",
+    ],
+    { encoding: "buffer" },
+  );
+  assets.set(overlay, stdout);
+  manifest.tracks[0].overlays = [{ file: overlay, start_ms: 0, end_ms: 1640 }];
+  manifest.tracks[1].frames[0].file = "assente.jpg";
+  const nested = path.join(projects, "B.zip"),
+    bad = path.join(projects, "A.zip");
+  await writeZip(bad, null, []);
+  await writeZip(nested, null, [
+    ["pacchetto/timeline.json", Buffer.from(JSON.stringify(manifest))],
+    ...[...assets].map(([name, b]) => ["pacchetto/" + name, b]),
+  ]);
+  const {
+    project: p,
+    issues,
+    imported,
+  } = await appendExchanges(
+    [bad, nested, file],
+    T.empty(),
+    path.join(projects, "Media"),
+    binaries.ffprobe,
+    undefined,
+    { recover: true },
+  );
+  assert.equal(imported, 2);
+  assert.equal(issues.length, 2);
+  assert.match(issues.join(" "), /assente.jpg/);
+  assert.equal(p.news.length, 3);
+  const graphic = p.clips.find((c) => c.newsOverlay);
+  assert.equal(graphic.track, 2);
+  assert.equal(graphic.out, 1.64);
+  N.title(p, p.news[0]);
+  assert.equal(p.clips.filter((c) => c.newsTitle).length, 0);
+  N.fit(p, p.news[0], "even");
+  assert.equal(graphic.out, 1.64);
+  const slow = N.retime(p, [p.clips[0].id], 0.5);
+  assert.equal(slow.clips.find((c) => c.newsOverlay).out, 3.28);
+  const out = path.join(projects, "overlay.mp4");
+  await renderProject(
+    p,
+    out,
+    { height: 720, fps: 25, quality: "small" },
+    binaries,
+  );
+  for (const x of [100, 700]) {
+    const { stdout: pixel } = await run(
+      binaries.ffmpeg,
+      [
+        "-v",
+        "error",
+        "-ss",
+        "0.2",
+        "-i",
+        out,
+        "-frames:v",
+        "1",
+        "-vf",
+        "crop=10:10:" + x + ":280,scale=1:1",
+        "-pix_fmt",
+        "rgb24",
+        "-f",
+        "rawvideo",
+        "-",
+      ],
+      { encoding: "buffer" },
+    );
+    assert.ok(pixel[0] > 200);
+    if (x === 100) assert.ok(pixel[1] > 200);
+    else assert.ok(pixel[1] < 40);
+  }
+});

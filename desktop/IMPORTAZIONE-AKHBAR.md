@@ -1,6 +1,6 @@
 Vedi anche [Raccolta ZIP e scaletta dalla 0.6.0](SCALETTA.md).
 
-# Da /akhbar a AKhbar Studio 0.5.4
+# Da /akhbar a AKhbar Studio 0.6.1
 
 Chiedi a `/akhbar` il pacchetto ZIP in formato `akhbar-exchange-v1`, con `timeline.json` alla radice. Lascialo compresso. Nel menu **File**, sotto **ChatGPT Work**, trovi due comandi.
 
@@ -10,7 +10,7 @@ Chiedi a `/akhbar` il pacchetto ZIP in formato `akhbar-exchange-v1`, con `timeli
 2. Studio inserisce il nuovo materiale subito dopo la fine dell'ultima clip su tutte le tracce, anche se il cursore si trovava altrove. Il cursore si posiziona all'inizio della prima aggiunta. Premi Spazio per controllarla.
 3. Puoi aggiungere altri ZIP nello stesso progetto, anche partendo da una timeline vuota. Con **Ctrl+Z** annulli l'ultima aggiunta completa. Con **Ctrl+S** salvi il montaggio.
 
-Studio mantiene il formato, le clip e i segnalibri del progetto aperto, comprese le modifiche ancora da salvare. Se un pacchetto è incompleto, l'intera selezione viene rifiutata prima di modificare la timeline.
+Studio mantiene il formato, le clip e i segnalibri del progetto aperto, comprese le modifiche ancora da salvare. Se un pacchetto o una notizia sono incompleti, Studio elenca i problemi e conserva le notizie valide. Un pacchetto con titolo grafico mancante può essere recuperato senza quel livello. Controlla gli avvisi prima di esportare.
 
 ## Apri ZIP come nuovo progetto…
 
@@ -18,7 +18,7 @@ Usalo per iniziare una puntata separata a partire da un solo ZIP. Se ci sono mod
 
 ## Materiali e segnalibri
 
-L'audio montato occupa la traccia 1 e le immagini la traccia 2. Se la traccia 1 è silenziata, Studio usa un'altra traccia audio disponibile. Un segnalibro identifica l'inizio di ciascuna notizia. La skill prepara le immagini complete di titolo e fonte. Le scritte già presenti nei PNG restano parte delle immagini. L'importazione è locale e non richiede chiavi API.
+L'audio montato occupa la traccia 1 e le immagini la traccia 2. Se la traccia 1 è silenziata, Studio usa un'altra traccia audio disponibile. Un segnalibro identifica l'inizio di ciascuna notizia. Per i pacchetti con `overlays`, Studio importa anche la grafica su una traccia superiore. Un esempio di campo facoltativo della notizia è `"overlays": [{"file":"01/grafica/titolo.png","start_ms":0,"end_ms":75000}]`. Gli intervalli sono locali alla singola notizia. Le scritte già presenti nei PNG restano parte delle immagini. L'importazione è locale e non richiede chiavi API.
 
 Dopo il salvataggio, puoi spostare il progetto copiando la cartella che contiene sia il file `.creastudio` sia la sottocartella `Media`. Con il comando di aggiunta, i materiali estratti rimangono su disco anche se annulli la modifica. Se il montaggio è ancora senza nome, Studio li conserva nella cartella `Importazioni` dei progetti e li copia con i media al salvataggio.
 

@@ -130,3 +130,33 @@ test("taglio della voce ridistribuisce le foto solo se richiesto", () => {
   assert.equal(p.clips[2].out, 3.5);
   assert.equal(p.clips[3].start, 5);
 });
+
+test("cambio velocità e ripristino su scaletta piena con titolo e separatori", () => {
+  const p = make(3);
+  N.title(p, p.news[0]);
+  stinger(p, "long", 2);
+  stinger(p, "normal", 1);
+  N.schedule(p);
+  const ids = ["n0audio0"];
+  const slow = N.retime(p, ids, 0.5);
+  assert.equal(N.span(N.clips(slow, slow.news[1])).start, 22);
+  assert.deepEqual(
+    N.clips(slow, slow.news[0]).map((c) => T.duration(c)),
+    [20, 6, 14, 20],
+  );
+  const restored = N.retime(slow, ids, null);
+  assert.equal(T.total(restored.clips), T.total(p.clips));
+  assert.ok(T.canPlace([], restored.clips));
+});
+test("riallineamento trova spazio e mantiene fisse le clip esterne", () => {
+  const p = make(2);
+  const fixed = { ...p.clips[1], id: "fixed", start: 20, story: undefined };
+  p.clips.push(fixed);
+  N.schedule(p, N.rows(p), 5);
+  assert.equal(fixed.start, 20);
+  assert.equal(fixed.track, 1);
+  assert.equal(p.clips[4].track, p.clips[5].track);
+  assert.notEqual(p.clips[4].track, 1);
+  assert.ok(T.canPlace([], p.clips));
+  T.validate(p);
+});

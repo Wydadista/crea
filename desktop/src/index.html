@@ -61,7 +61,7 @@
       <section class="library">
         <div id="mediaPanel">
           <span class="eyebrow">IL TUO MATERIALE</span>
-          <h2>Libreria media <span id="mediaCount">0</span></h2>
+          <h2>Libreria media <span id="mediaCount">0</span><button id="mediaCompact" title="Elenco compatto" aria-label="Elenco compatto" aria-pressed="false">≡</button></h2>
           <div class="media-toolbar" aria-label="Comandi libreria media">
             <button
               id="importBtn"
@@ -775,12 +775,12 @@
         </div>
         <div class="zoom-controls">
           <button
-            id="compactTimeline" hidden
+            id="compactTimeline" aria-label="Riduci o ripristina la timeline"
             title="Riduci o ripristina l’altezza della timeline"
             aria-pressed="false"
           >
             ↕ Compatta</button
-          ><button id="fitTimeline">Adatta tutto alla timeline</button
+          ><button id="fitTracks" title="Adatta in altezza tutte le tracce">Adatta tracce</button><button id="fitTimeline" title="Adatta tutto alla timeline">Adatta durata</button
           ><button id="zoomOut">−</button
           ><input
             id="zoom"
