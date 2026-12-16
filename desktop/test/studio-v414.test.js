@@ -330,3 +330,29 @@ test("successive stingers reuse a free unmuted audio lane and keep both music ta
   assert.equal(T.trackCount(adjacent), 3);
   assert.ok(!T.overlaps(adjacent.clips));
 });
+
+test("Manual separator from the editor bounds sound, trims both lanes and closes the gap", () => {
+  const N = require("../src/news");
+  const source = make();
+  T.addTrack(source);
+  source.clips = [
+    clip("picture", 0, "v1", { out: 4 }),
+    { ...clip("sound", 0, "a1", { out: 6, track: 1 }), mediaId: "a" },
+  ];
+  const preset = T.makeStinger(source, ["picture", "sound"], "Pausa");
+  const p = make();
+  p.clips = [clip("news", 0, "n", {out: 10})];
+  p.markers = [{id: "m", name: "Capitolo", time: 0}];
+  const {project, ids} = T.insertStinger(p, preset, 0, 0, uid, true);
+  const lengths = q => q.clips.filter(c => c.stingerId).map(c => T.duration(c));
+  assert.deepEqual(lengths(project), [4, 4]);
+  const short = N.editBreak(project, ids[1], -3);
+  assert.deepEqual(lengths(short), [1, 1]);
+  assert.equal(short.markers[0].time, 1);
+  const restored = N.editBreak(short, ids[0], 3);
+  assert.deepEqual(lengths(restored), [4, 4]);
+  const removed = N.editBreak(restored, ids[1]);
+  assert.equal(removed.clips.length, 1);
+  assert.equal(removed.clips[0].start, 0);
+  assert.equal(removed.markers[0].time, 0);
+});

@@ -258,16 +258,15 @@ const { fixture, writeZip } = require("./exchange-fixture.cjs");
       );
     });
     await page.getByRole("button", { name: "Strumenti della puntata" }).click();
-    await page.getByText("⚙ Sigle e separatori", { exact: true }).click();
+    await page.getByText("⚙ Regia automatica", { exact: true }).click();
     for (const [i, id] of presets.entries())
       await page
         .locator(".newsDialog select")
-        .nth(i + 1)
+        .nth(i)
         .selectOption(id);
-    await page.locator(".newsDialog input").last().check();
     await page.getByText("Applica alla scaletta").click();
     await page.waitForFunction(
-      () => project.clips.filter((c) => c.newsTitle).length === 6,
+      () => new Set(project.clips.filter(c => c.stingerId).map(c => c.stingerId)).size === 6,
     );
     assert.deepEqual(
       await page.evaluate(() => [
@@ -279,6 +278,18 @@ const { fixture, writeZip } = require("./exchange-fixture.cjs");
       ]),
       ["long", "normal", "long", "normal", "long", "normal"],
     );
+    await page.getByText("Inserisci stacchetti automatici", { exact: true }).click();
+    const countBreaks = () => page.evaluate(() =>
+      new Set(project.clips.filter(c => c.stingerId).map(c => c.stingerId)).size);
+    assert.equal(await countBreaks(), 6);
+    await page.evaluate(() => {
+      document.activeElement.blur();
+      selectIds([project.clips.find(c => c.stingerId).id]);
+    });
+    await page.keyboard.press("Delete");
+    assert.equal(await countBreaks(), 5);
+    await page.click("#undoBtn");
+    assert.equal(await countBreaks(), 6);
     await page.getByRole("button", { name: "Strumenti della puntata" }).click();
     await page.getByText("Uniforma voce", { exact: true }).click();
     await page.waitForFunction(() => project.clips.some((c) => c.originalMix));

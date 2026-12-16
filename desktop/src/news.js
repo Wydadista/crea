@@ -262,7 +262,7 @@
       while (T.trackCount(p) <= c.track) T.addTrack(p);
       p.clips.push(c);
     }
-    function bumper(role) {
+    function bumper(role, owner, length) {
       const preset = cfg[role];
       if (!preset) return;
       const link = id();
@@ -276,6 +276,12 @@
           linkId: link,
           stingerName: preset.name,
         };
+        if (owner) c.breakOwner = owner.id;
+        if (cfg.simple || owner?.breakLength) {
+          if (old.start >= length - 0.001) continue;
+          if (end(old) > length || (kind(p, c) === "image" && Math.abs(end(old) - preset.duration) < 1e-6))
+            c.out = c.in + (length - old.start) * (c.speed || 1);
+        }
         delete c.story;
         delete c.groupId;
         delete c.voiceNews;
@@ -292,13 +298,15 @@
     }
     // Place stories before assigning transition lanes so audio tails never block the voice.
     const breaks = [];
-    function reserve(role) {
+    function reserve(role, owner) {
       if (
         ["long", "normal", "intro", "outro", "extra"].includes(role) &&
         cfg[role]
       ) {
-        breaks.push([role, t]);
-        t += cfg[role].duration;
+        const length = owner?.breakLength ?? cfg[role].duration;
+        if (!Number.isFinite(length) || length < 0.001) throw Error("Durata non valida");
+        breaks.push([role, t, owner, length]);
+        t += length;
       }
     }
     if (order.length) reserve("intro");
@@ -309,15 +317,15 @@
       mark(p, r);
       t += span(cs).d;
       if (i < order.length - 1)
-        reserve(r.after || (i % 2 === 0 && cfg.long ? "long" : "normal"));
-      else if (cfg.close !== false) reserve("normal");
+        reserve(r.after || (i % 2 === 0 && cfg.long ? "long" : "normal"), r);
+      else if (cfg.close !== false && r.after !== "none") reserve("normal", r);
     });
     if (order.length) reserve("outro");
     allocate(p, order);
     const finish = t;
-    for (const [role, start] of breaks) {
+    for (const [role, start, owner, length] of breaks) {
       t = start;
-      bumper(role);
+      bumper(role, owner, length);
     }
     const stop = Math.max(
       finish,
@@ -576,7 +584,62 @@
     capture(p, r);
     return voice;
   }
+  // A separator occupies one interval, even when it spans several tracks.
+  function editBreak(input, clipId, delta = null) {
+    const p = structuredClone(input);
+    const target = p.clips.find(c => c.id === clipId);
+    if (!target?.stingerId) throw Error("Seleziona uno stacchetto");
+    const members = p.clips.filter(c => c.stingerId === target.stingerId);
+    const visual = members.filter(c => ["image", "video"].includes(kind(p, c)));
+    const start = Math.min(...members.map(c => c.start));
+    const stop = T.total(visual.length ? visual : members);
+    const old = stop - start;
+    const length = delta === null ? 0 : Math.max(0.05, old + delta);
+    const shift = length - old;
+    const owner = target.broadcast && (p.news?.find(r => r.id === target.breakOwner) ||
+      rows(p).find(r => Math.abs(T.total(clips(p, r)) - start) < 1e-5));
+    if (owner) {
+      if (length) owner.breakLength = length;
+      else {
+        owner.after = "none";
+        delete owner.breakLength;
+      }
+    } else if (!length && ["intro", "outro"].includes(target.broadcast) && p.show) {
+      delete p.show[target.broadcast];
+    }
+    const group = new Set(members);
+    p.clips = p.clips.filter(c => {
+      if (group.has(c)) {
+        if (!length) return false;
+        const remaining = start + length - c.start;
+        if (remaining < 0.001) return false;
+        const media = p.media.find(m => m.id === c.mediaId);
+        const rate = c.speed || 1;
+        const saved = p.show?.[c.broadcast]?.clips?.find(x =>
+          x.mediaId === c.mediaId && Math.abs(x.start - (c.start - start)) < 1e-6);
+        c.breakSourceOut ??= saved?.out ?? c.out;
+        const extendPhoto = media.kind === "image" && Math.abs(end(c) - stop) < 1e-6;
+        c.out = Math.min(extendPhoto ? 86400 : c.breakSourceOut, c.in + remaining * rate);
+        return true;
+      }
+      if (c.start >= stop - 1e-7) {
+        c.start = Math.max(0, c.start + shift);
+        for (const segment of c.joinedSegments || []) segment.start += shift;
+      }
+      return true;
+    });
+    if (length && Math.abs(T.total(p.clips.filter(c => group.has(c) &&
+        visual.includes(c))) - start - length) > 1e-6)
+      throw Error("Durata oltre il limite del video");
+    for (const m of p.markers || []) {
+      if (m.time >= stop - 1e-7) m.time = Math.max(0, m.time + shift);
+      else if (m.time > start + length) m.time = start + length;
+    }
+    if (p.newsStart >= stop - 1e-7) p.newsStart = Math.max(0, p.newsStart + shift);
+    return T.validate(p);
+  }
   const api = {
+    editBreak,
     compose,
     rows,
     clips,

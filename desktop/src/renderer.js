@@ -1327,6 +1327,36 @@ function trimDrag(e, c, side) {
   e.preventDefault();
   e.stopPropagation();
   pause();
+  if (c.stingerId) {
+    const before = project, zoom = scale, scroll = $("timelineScroll");
+    const origin = e.clientX + scroll.scrollLeft;
+    selectIds([c.id]);
+    const move = ev => {
+      const delta = (ev.clientX + scroll.scrollLeft - origin) / zoom;
+      project = delta ? News.editBreak(before, c.id, side === "left" ? -delta : delta) : before;
+      selection = new Set(project.clips.filter(x => x.stingerId === c.stingerId).map(x => x.id));
+      changed();
+    };
+    captureMove(e, ev => {
+      try { move(ev); } catch { /* Keep last valid preview. */ }
+    }, ev => {
+      try {
+        if (ev.type === "pointercancel") project = before;
+        else move(ev);
+        if (project !== before) {
+          const next = project;
+          project = before;
+          checkpoint();
+          project = next;
+        }
+      } catch (err) {
+        project = before;
+        toast(err.message);
+      }
+      changed();
+    });
+    return;
+  }
   if (c.groupId) return trimJoinedDrag(e, c, side);
   const dragScale = scale,
     fitBefore = fitTimeline;
@@ -2053,11 +2083,12 @@ function remove() {
   if (!selection.size) return;
   pause();
   try {
-    const next = Timeline.deleteFamilySegments(
-      project,
-      [...selection],
-      rippleFamily,
-    );
+    let next = project;
+    const breaks = new Map();
+    for (const c of selected()) if (c.stingerId) breaks.set(c.stingerId, c.id);
+    for (const id of breaks.values()) next = News.editBreak(next, id);
+    const rest = selected().filter(c => !c.stingerId).map(c => c.id);
+    if (rest.length) next = Timeline.deleteFamilySegments(next, rest, rippleFamily);
     checkpoint();
     project = next;
   } catch (error) {

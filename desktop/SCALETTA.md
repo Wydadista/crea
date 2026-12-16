@@ -1,4 +1,4 @@
-# AKhbar Studio 0.6.1 · Montaggio della puntata
+# AKhbar Studio 0.6.4 · Montaggio della puntata
 
 ## Montaggio rapido
 
@@ -11,16 +11,10 @@
 ## Prima configurazione degli stacchetti
 
 1. In un progetto di prova importa il video lungo e il suo eventuale audio. Seleziona le clip sulla timeline e usa **Transizioni → Salva selezione come stacchetto**. Chiamalo **Lungo**. Ripeti per **Normale** e, se serve, per il terzo. Serve almeno un video o un’immagine per ciascuno.
-2. Apri il progetto della puntata. In **Importa ZIP → ⋯ in alto → Sigle e separatori** assegna i nomi salvati ai rispettivi campi. Lascia attiva **Chiudi con il normale**. I nomi dei preset vengono riproposti nei nuovi progetti. Premi **Applica alla scaletta**.
-3. Se vuoi, scegli anche una sigla iniziale e finale. Per il logo e il sottofondo importa prima un’immagine e un file audio in Media. La musica riparte da capo se è più corta della puntata. Si abbassa durante le clip voce, con rampe di 250 ms. Anche le pause interne a una clip voce restano attenuate.
+2. In **Notizie → Scaletta**, metti i titoli come prima voce e aggiungi i video in ordine. Premi **Inserisci stacchetti automatici**. La prima volta scegli **Lungo** e **Normale** e premi **Applica alla scaletta**. Per cambiare le scelte apri **⋯ → Regia automatica**.
+3. Con quattro video avrai titoli → lungo → video 1 → normale → video 2 → lungo → video 3 → normale → video 4 → normale. La musica finisce entro il termine dello stacchetto.
 
-| Puntata | Sequenza con chiusura attiva |
-| --- | --- |
-| Una notizia | 1 → normale |
-| Tre notizie | 1 → lungo → 2 → normale → 3 → normale |
-| Quattro notizie | 1 → lungo → 2 → normale → 3 → lungo → 4 → normale |
-
-La sigla iniziale precede la prima notizia. La sigla finale segue la chiusura. Conta la durata visiva dello stacchetto e la coda musicale può continuare sulla notizia successiva. Per sostituire uno stacco intermedio scegli **Modifica notizia** sulla scheda che lo precede. La sostituzione segue quella notizia. Le altre posizioni seguono l’alternanza. I comandi di scaletta rigenerano le clip automatiche. Modifica i preset per conservare i cambiamenti.
+Seleziona il suono o l’immagine e premi **Canc** per eliminare l’intero stacchetto. Trascina un bordo per modificarne la durata. Le clip successive si spostano insieme. **Riallinea** conserva tagli ed eliminazioni degli stacchetti automatici. **Inserisci stacchetti automatici** ricrea invece la sequenza completa con le durate originali, sostituendo gli stacchetti automatici precedenti. Quelli inseriti a mano restano indipendenti. Nei vecchi progetti salva prima una copia.
 
 ## Raccolta e scaletta
 
@@ -30,7 +24,7 @@ La sigla iniziale precede la prima notizia. La sigla finale segue la chiusura. C
 - **Compatta** ed **Espandi** cambiano la vista. Fai doppio clic sulla clip per cambiare una sola notizia. Trascina un blocco compatto su un altro per cambiare posizione. **Riallinea** ricostruisce la sequenza dopo spostamenti manuali. In caso di conflitti il programma cerca una traccia libera per la notizia, lasciando ferme le clip esterne.
 - In dettaglio il corpo della clip sposta anche le altre clip collegate. I bordi e il tasto Canc intervengono sulla selezione. Usa 🔗 per scollegare una clip dagli spostamenti manuali. La scheda conserva l’appartenenza alla notizia per il riordino della scaletta. Per aggiungere una foto, inseriscila in una traccia libera e usa **Modifica notizia → Collega selezione**.
 - In **Modifica notizia** scegli la distribuzione delle foto. La scelta viene applicata subito e richiamata quando modifichi la durata della voce. Con **Manuale** le durate restano indipendenti.
-- I PNG con testo incorporato restano invariati. Per le foto pulite usa **Titolo modificabile** oppure attiva la creazione dei titoli in Regia. Puoi modificare testo e durata sulla traccia dedicata. Disattivare l’opzione conserva i titoli già inseriti.
+- I PNG con testo incorporato restano invariati. Per le foto pulite usa **Titolo modificabile**. Puoi modificare testo e durata sulla traccia dedicata. Disattivare l’opzione conserva i titoli già inseriti.
 
 ## Prima dell’esportazione
 

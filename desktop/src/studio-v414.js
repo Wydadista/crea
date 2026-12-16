@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  // Reusable stingers keep their independent video/audio lanes and tail.
+  // Reusable stingers keep their separate, linked video and audio lanes.
   const rail = el("button", "", "▸");
   rail.id = "railTransitions";
   rail.append(el("span", "", "Transizioni"));
@@ -10,7 +10,7 @@
   pane.hidden = true;
   pane.style.setProperty("--element-columns", elementColumns);
   pane.innerHTML =
-    '<h2>Transizioni</h2><h3>I miei stacchetti</h3><button id="saveStinger" class="import">＋ Salva selezione come stacchetto</button><p class="hint">Video e musica restano separati. La coda audio si sovrappone alla notizia successiva.</p><div id="stingerList" class="annotation-tools"></div>';
+    '<h2>Transizioni</h2><h3>I miei stacchetti</h3><button id="saveStinger" class="import">＋ Salva selezione come stacchetto</button><p class="hint">Foto e suono si modificano insieme. Canc elimina lo stacchetto e chiude lo spazio.</p><div id="stingerList" class="annotation-tools"></div>';
   $("mediaPanel").before(pane);
   const previousPanel = libraryPanel;
   libraryPanel = function (elements) {
@@ -155,7 +155,7 @@
         project, at, track, useSelection ? [...selection] : [],
       );
       const preset = await studio.loadStinger(id);
-      const result = Timeline.insertStinger(project, preset, at, track, uid);
+      const result = Timeline.insertStinger(project, preset, at, track, uid, true);
       checkpoint();
       project = result.project;
       selection = new Set(result.ids);

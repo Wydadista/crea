@@ -238,3 +238,35 @@ test("spread on trimmed voice avoids occupied tracks", () => {
   assert.equal(p.news.length, 1);
   T.validate(p);
 });
+
+test("Titoli e quattro video, chiusura normale ripetuta e niente code sulla voce", () => {
+  const p = make(5);
+  stinger(p, "long", 2);
+  stinger(p, "normal", 1);
+  p.show.simple = true;
+  for (let pass = 0; pass < 2; pass++) {
+    N.schedule(p);
+    const audio = p.clips.filter(c => c.stingerId && !c.track);
+    assert.deepEqual(audio.map(c => c.broadcast), ["long","normal","long","normal","normal"]);
+    assert.deepEqual(audio.map(c => c.start), [10,22,33,45,56]);
+    assert.equal(T.total(p.clips), 57);
+    for (const c of audio) assert.equal(T.duration(c), p.show[c.broadcast].duration);
+  }
+  const first = p.clips.find(c => c.stingerId && c.track);
+  const shorter = N.editBreak(p, first.id, -1);
+  const later = shorter.clips.filter(c => c.breakOwner === "n2");
+  assert.equal(Math.min(...later.map(c => c.start)), 32);
+  assert.equal(later.find(c => !c.track).start, 32);
+  assert.equal(T.total(shorter.clips), 56);
+  const q = N.editBreak(shorter, later.find(c => !c.track).id);
+  assert.equal(T.total(q.clips), 54);
+  N.schedule(q);
+  assert.equal(T.total(q.clips), 54);
+  assert.ok(!q.clips.some(c => c.breakOwner === "n2"));
+  assert.equal(q.clips.find(c => c.breakOwner === "n3" && !c.track).start, 42);
+  const last = q.clips.find(c => c.breakOwner === "n4");
+  const final = N.editBreak(q, last.id);
+  N.schedule(final);
+  assert.equal(T.total(final.clips), 53);
+  assert.equal(T.total(p.clips), 57);
+});

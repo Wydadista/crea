@@ -699,6 +699,7 @@
       );
     else
       actions.append(
+        btn("Inserisci stacchetti automatici", insertBreaks),
         btn("Compatta", () => {
           for (const r of a) collapsed.add(r.id);
           renderTimeline();
@@ -868,7 +869,7 @@
                 ["", "Separatore automatico"],
                 ["normal", "Normale"],
                 ["long", "Lungo"],
-                ["extra", "Terzo"],
+                ...(project.show?.extra ? [["extra", "Terzo"]] : []),
                 ["none", "Nessuno"],
               ],
               r.after,
@@ -876,6 +877,7 @@
                 ordered((p) => {
                   if (v && v !== "none" && !p.show?.[v])
                     throw Error("Configura prima lo stacchetto");
+                  delete find(p, r.id).breakLength;
                   find(p, r.id).after = v;
                 }),
             ),
@@ -975,103 +977,62 @@
     d.showModal();
     return d;
   }
+  const roles = { long: "Stacchetto lungo", normal: "Stacchetto normale" };
+  const remembered = key => localStorage.getItem("akhbar-stinger-" + key) || "";
+  async function applyBreaks(values) {
+    const snapshot = project;
+    const loaded = {};
+    for (const key of Object.keys(roles)) {
+      if (!values[key]) throw Error("Scegli entrambi gli stacchetti in Transizioni.");
+      if (values[key] !== "keep") loaded[key] = await studio.loadStinger(values[key]);
+    }
+    if (snapshot !== project) throw Error("Progetto cambiato. Riprova.");
+    ordered((p, a) => {
+      p.show ??= {};
+      for (const [key, preset] of Object.entries(loaded)) N.assign(p, key, preset);
+      for (const key of ["intro", "outro", "extra"]) delete p.show[key];
+      Object.assign(p.show, { close: true, simple: true });
+      for (const r of a) {
+        delete r.after;
+        delete r.breakLength;
+      }
+    });
+    for (const key of Object.keys(loaded))
+      localStorage.setItem("akhbar-stinger-" + key, values[key]);
+  }
+  async function insertBreaks() {
+    if (!N.rows(project).length) throw Error("Metti i titoli e le notizie nella scaletta.");
+    const values = {};
+    for (const key of Object.keys(roles)) {
+      values[key] = project.show?.[key] ? "keep" : remembered(key);
+      if (!values[key]) return configure();
+    }
+    try { await applyBreaks(values); }
+    catch (err) { toast(err.message); return configure(); }
+  }
   async function configure() {
-    const presets = await studio.stingers(),
-      d = dialog("Regia automatica"),
-      cfg = project.show || {},
-      values = {};
-    d.append(
-      el(
-        "p",
-        "hint",
-        "Salva i tuoi stacchetti in Transizioni. Tra le notizie si alternano lungo e normale. La chiusura usa sempre il normale, anche se si ripete.",
-      ),
-    );
-    for (const [key, label] of Object.entries({
-      intro: "Sigla iniziale",
-      long: "Lungo",
-      normal: "Normale",
-      extra: "Terzo (manuale)",
-      outro: "Sigla finale",
-      logo: "Logo · immagine",
-      music: "Sottofondo · audio",
-    })) {
-      const asset = ["music", "logo"].includes(key);
-      const opts = asset
-        ? project.media.filter(
-            (m) =>
-              !m.zipAsset && m.kind === (key === "music" ? "audio" : "image"),
-          )
-        : presets.filter((o) => !o.error);
-      const remembered = localStorage.getItem("akhbar-stinger-" + key);
-      const current = asset
-        ? cfg[key]
-        : cfg[key]
-          ? "keep"
-          : !project.show && opts.some((o) => o.id === remembered)
-            ? remembered
-            : "";
-      values[key] = current;
+    const presets = (await studio.stingers()).filter(o => !o.error);
+    const d = dialog("Regia automatica"), values = {};
+    d.append(el("p", "hint", "Metti i titoli al primo posto. Dopo i titoli viene il lungo, poi normale e lungo a turno. Chiusura sempre normale."));
+    for (const [key, label] of Object.entries(roles)) {
+      const current = project.show?.[key];
+      const saved = remembered(key);
+      values[key] = current ? "keep" : presets.some(o => o.id === saved) ? saved : "";
       const row = el("label", "", label);
-      row.append(
-        select(
-          [
-            ["", "Nessuno"],
-            ...(current === "keep"
-              ? [["keep", "Attuale · " + cfg[key].name]]
-              : []),
-            ...opts.map((o) => [o.id, o.name]),
-          ],
-          current,
-          (v) => (values[key] = v),
-        ),
-      );
+      row.append(select([
+        ["", "Scegli da Transizioni"],
+        ...(current ? [["keep", current.name]] : []),
+        ...presets.map(o => [o.id, o.name]),
+      ], values[key], v => values[key] = v));
       d.append(row);
     }
-    for (const [key, label] of [
-      ["close", "Chiudi con il normale"],
-      ["duck", "Abbassa la musica durante la voce"],
-      ["titles", "Crea titoli separati (solo foto senza scritte)"],
-    ]) {
-      const row = el("label", "", label),
-        box = el("input");
-      box.type = "checkbox";
-      box.checked = cfg[key] ?? key !== "titles";
-      values[key] = box.checked;
-      box.onchange = () => (values[key] = box.checked);
-      row.append(box);
-      d.append(row);
-    }
-    const status = el("p", "hint");
-    d.append(
-      status,
-      btn("Applica alla scaletta", async (e) => {
-        e.target.disabled = true;
-        try {
-          const loaded = {};
-          for (const key of ["intro", "long", "normal", "extra", "outro"])
-            if (values[key] !== "keep")
-              loaded[key] = values[key]
-                ? await studio.loadStinger(values[key])
-                : null;
-          ordered((p, a) => {
-            p.show ??= {};
-            for (const [key, preset] of Object.entries(loaded))
-              N.assign(p, key, preset);
-            for (const k of ["music", "logo", "duck", "titles", "close"])
-              p.show[k] = values[k];
-            if (values.titles) for (const r of a) N.title(p, r);
-          });
-          for (const key of Object.keys(loaded))
-            localStorage.setItem("akhbar-stinger-" + key, values[key] || "");
-          d.close();
-        } catch (err) {
-          status.textContent = err.message;
-        } finally {
-          e.target.disabled = false;
-        }
-      }),
-    );
+    const status = el("p", "hint", "Applica ricrea gli stacchetti automatici e ripristina le durate originali.");
+    d.append(status, btn("Applica alla scaletta", async e => {
+      e.target.disabled = true;
+      try { await applyBreaks(values); d.close(); }
+      catch (err) { status.textContent = err.message; }
+      finally { e.target.disabled = false; }
+    }));
   }
   function measure(c) {
     return studio.newsProbe(mediaOf(c).path, c.in, c.out - c.in);
@@ -1172,7 +1133,7 @@
           : "Nessun problema rilevato";
   }
   tools.append(
-    btn("⚙ Sigle e separatori", configure),
+    btn("⚙ Regia automatica", configure),
     btn("Uniforma voce", normalize),
     btn("Controlla progetto", inspect),
     btn("Copia capitoli YouTube", async () => {

@@ -779,7 +779,7 @@
         : [target];
       return Math.max(...members.map(end));
     },
-    insertStinger(input, preset, at, track, makeId) {
+    insertStinger(input, preset, at, track, makeId, boundAudio = false) {
       if (
         !preset?.content?.clips?.length ||
         !n(at, 0, 604800) ||
@@ -794,6 +794,19 @@
         throw Error("Traccia non valida");
       const p = JSON.parse(JSON.stringify(input)),
         content = JSON.parse(JSON.stringify(preset.content));
+      if (boundAudio) {
+        if (p.clips.some(c => c.voiceNews && c.start < at - 1e-7 &&
+            c.start + api.duration(c) > at + 1e-7))
+          throw Error("Inserisci lo stacchetto alla fine della voce");
+        content.clips = content.clips.filter(c => {
+          if (c.start >= preset.duration - 0.001) return false;
+          if (c.start + api.duration(c) > preset.duration) {
+            c.breakSourceOut = c.out;
+            c.out = c.in + (preset.duration - c.start) * (c.speed || 1);
+          }
+          return true;
+        });
+      }
       const media = new Map(content.media.map((m) => [m.id, m]));
       const visualTracks = [
         ...new Set(
@@ -1000,6 +1013,11 @@
           }));
         if (c.groupId) next.groupId = remap(groups, c.groupId);
         if (c.linkId) next.linkId = remap(links, c.linkId);
+        if (c.stingerId) {
+          next.stingerId = next.linkId || remap(links, c.stingerId);
+          delete next.breakOwner;
+          delete next.broadcast;
+        }
         if (c.joinedSegments)
           next.joinedSegments = c.joinedSegments.map((segment) => ({
             ...segment,
