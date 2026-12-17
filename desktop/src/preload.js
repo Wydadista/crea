@@ -1,5 +1,6 @@
 const { contextBridge, ipcRenderer, webUtils } = require("electron");
 contextBridge.exposeInMainWorld("studio", {
+  bestOf: (action, data) => ipcRenderer.invoke("best-of", action, data),
   newsProbe: (file, from, duration) =>
     ipcRenderer.invoke("news-probe", file, from, duration),
   stingers: () => ipcRenderer.invoke("stingers-list"),

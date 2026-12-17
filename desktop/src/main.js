@@ -83,6 +83,14 @@ ipcMain.handle("news-probe", async (_event, file, from, duration) => {
     peak: Number(/Peak:\s+(-?[.0-9]+) dBFS/.exec(summary)?.[1]),
   };
 });
+let bestOfStore;
+ipcMain.handle("best-of", (_event, action, data) => {
+  bestOfStore ??= new (require("./best-of").BestOf)(path.join(app.getPath("userData"), "BestOf"), binaries.ffmpeg);
+  if (action === "folder") {
+    return fs.mkdir(bestOfStore.root, { recursive: true }).then(() => shell.openPath(bestOfStore.root));
+  }
+  return bestOfStore.run(action, data);
+});
 ipcMain.handle("stingers-list", () => stingerStore().list());
 ipcMain.handle("stingers-save", (_e, project, ids, name) =>
   stingerStore().save(project, ids, name),

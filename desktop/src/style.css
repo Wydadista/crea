@@ -3809,3 +3809,17 @@ main {
 .smartGrid span {flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .smartWarn {color:#ffbf82;overflow-wrap:anywhere}
 .smartWarn:empty {display:none}
+
+.bestButtons {position:absolute;right:9px;top:2px;z-index:5;display:flex}
+.bestFlag, #zipPanel .bestFlag {min-width:22px;width:24px;height:24px;padding:0;font-size:13px}
+.bestFlag[aria-pressed=false]:not(:hover) {filter:grayscale(1);opacity:.65}
+dialog.bestDialog {width:min(1050px,94vw);max-width:96vw}
+.bestDialog > button {float:right}
+.bestFilters {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+.bestFilters input[type=number] {width:85px}
+.bestFilters audio {height:34px;flex:1;min-width:200px}
+.bestList {height:50vh;overflow:auto}
+.bestList article {display:grid;grid-template-columns:22px 44px minmax(0,1fr) 98px 70px 46px;gap:8px;padding:12px 6px;align-items:center;border-bottom:1px solid #ffffff20;overflow-wrap:anywhere}
+.bestList details input {display:block;width:100%;margin:6px 0}
+.bestList summary {cursor:pointer;color:#87cfff;margin-top:5px}
+.bestError {color:#ffad93}

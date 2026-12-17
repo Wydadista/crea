@@ -822,6 +822,11 @@ function renderTimeline() {
       ),
       el("span", "clip-duration", fmt(block.end - block.start)),
     );
+    if (c.story && members.some(x => x.voiceNews) && typeof BestUI !== "undefined") {
+      const buttons = el("div","bestButtons");
+      BestUI.flags(buttons,c.story);
+      node.append(buttons);
+    }
     if (members.some((c) => waves.get(c.mediaId)?.pending))
       node.classList.add("wave-pending");
     node.onpointerdown = (e) => {
@@ -2406,6 +2411,7 @@ async function matchVoiceVolumes(targets) {
 }
 $("matchVoiceTool").onclick = safe(() => matchVoiceVolumes(selected()));
 function showContext(x, y) {
+  BestUI.context(project.clips.find(c => c.id === previewFocus)?.story || first()?.story);
   $("trackContextMenu").hidden = true;
   const menu = $("contextMenu");
   const c = first(),

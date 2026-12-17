@@ -743,6 +743,7 @@
       head.onclick = safe(() => (live ? jump(start) : preview(r)));
       card.classList.toggle("inUse", live);
       card.append(head, options, menu);
+      BestUI.flags(card,r.id);
       if (r.locked) b.prepend("🔒 ");
       if (r.excluded) b.prepend("⏸ ");
       menu.append(el("b", "", r.title));
