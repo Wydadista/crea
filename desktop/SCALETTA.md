@@ -1,4 +1,4 @@
-# AKhbar Studio 0.6.4 · Montaggio della puntata
+# AKhbar Studio 0.7.0 · Montaggio della puntata
 
 ## Montaggio rapido
 
@@ -46,6 +46,6 @@ Apri **Notizie → ⚡ Importa**. Scegli **Audio e immagini** oppure **Importa c
 
 Ogni importazione crea una notizia. La cartella viene letta solo al primo livello. In presenza di più voci scegli quella da usare. Le foto vengono ordinate per nome e numero. Usa le frecce per cambiare la sequenza. Il programma riconosce nomi come titolo.png e title.png. Con **Titolo** puoi scegliere un'altra grafica. Se una foto è illeggibile, controlla l'avviso e usa **Aggiungi file** per caricarne una copia valida. Puoi procedere anche con il solo audio.
 
-**Crea da registrazione** mostra le voci sulla timeline. Puoi anche fare clic destro su un audio e scegliere **Distribuisci immagini**. Le nuove immagini vengono aggiunte su una traccia libera. Le immagini già presenti rimangono e possono essere coperte dalle nuove. Senza distribuzione uniforme viene usata la durata foto impostata, limitata dalla fine della voce.
+Per usare direttamente il montaggio seleziona gli spezzoni audio o video e scegli **Trasforma in notizia**. Puoi anche usare **Notizie → ⚡ Importa → Crea da registrazione…**. Per aggiungere foto a una singola clip audio, fai clic destro sulla voce e scegli **Distribuisci immagini…**. Le immagini già presenti rimangono e possono essere coperte dalle nuove.
 
 I file restano nelle loro cartelle originali. Per trasferirli insieme al progetto usa il salvataggio portatile.

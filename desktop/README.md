@@ -1,6 +1,6 @@
-# AKhbar studio 0.6.6
+# AKhbar studio 0.7.0
 
-[Riascolto a 2,5×, tagli sincronizzati e mouse naturale](RELEASE-NOTES.md)
+[Trasforma audio e video montati in una notizia](RELEASE-NOTES.md)
 
 [Archivio Best Of](ARCHIVIO.md)
 

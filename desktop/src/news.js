@@ -33,11 +33,11 @@
       p.clips.push(c);
     }
     r.excluded = false;
-    if (p.show?.titles) title(p, r);
+    if (p.show?.titles && !r.fromTimeline) title(p, r);
   }
   function mark(p, r) {
     const cs = clips(p, r),
-      a = cs.find((c) => c.voiceNews) || cs[0];
+      a = cs.sort((x,y) => x.start-y.start).find((c) => r.fromTimeline || c.voiceNews) || cs[0];
     if (!a) return;
     const m = p.markers.find((m) => m.story === r.id) || {
       story: r.id,
@@ -439,6 +439,8 @@
           .filter((c) =>
             audio
               ? c.voiceNews &&
+                !c.audioDetached &&
+                p.media.find(m => m.id === c.mediaId)?.hasAudio !== false &&
                 !c.muted &&
                 !p.trackMuted?.[c.track] &&
                 T.hasVolume(c)
@@ -486,6 +488,43 @@
     return a
       .map(([t, s]) => clock(t) + " " + s.replace(/[\r\n]+/g, " "))
       .join("\n");
+  }
+  // Assign the existing timeline objects in place. Scheduling here would move
+  // neighbouring stories and flatten the editor's deliberate gaps.
+  function conversionClips(p, ids) {
+    const wanted = new Set(T.linkedIds(p.clips, ids));
+    const cs = p.clips.filter(c => wanted.has(c.id)).sort((a,b) => a.start-b.start);
+    if (!cs.length || cs.length !== wanted.size)
+      throw Error("Seleziona una o più clip audio o video nella timeline.");
+    if (cs.some(c => c.story))
+      throw Error("Una clip appartiene già a una notizia. Seleziona solo clip libere.");
+    if (cs.some(c => c.broadcast || c.stingerId))
+      throw Error("Escludi gli stacchetti e le clip della regia automatica.");
+    if (!cs.some(c => ["audio","video"].includes(kind(p,c))))
+      throw Error("Includi almeno una clip audio o video.");
+    return cs;
+  }
+  function fromTimeline(p, ids, name) {
+    const cs = conversionClips(p, ids);
+    const title = name.trim();
+    if (!title || title.length > 200) throw Error("Inserisci un nome da 1 a 200 caratteri.");
+    const r = {id:id(), title, created:Date.now(), fit:"manual", fromTimeline:true};
+    const first = rows(p)[0];
+    p.newsStart = first
+      ? Math.min(p.newsStart ?? span(clips(p, first)).start, cs[0].start)
+      : cs[0].start;
+    (p.news ??= []).push(r);
+    p.markers ??= [];
+    for (const c of cs) {
+      for (const part of [c,...(c.joinedSegments || [])]) {
+        part.story = r.id;
+        part.freeNews = false;
+        part.voiceNews = ["audio","video"].includes(kind(p,part));
+      }
+    }
+    capture(p,r);
+    mark(p,r);
+    return r;
   }
   function compose(
     p,
@@ -695,6 +734,8 @@
     cut,
     editBreak,
     compose,
+    conversionClips,
+    fromTimeline,
     rows,
     clips,
     span,

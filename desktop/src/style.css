@@ -3831,3 +3831,7 @@ dialog.bestDialog {width:min(1050px,94vw);max-width:96vw}
 #episodeTools label { display:inline-flex; align-items:center; gap:6px; margin:0; width:auto; }
 #episodeTools button, #episodeTools select { margin:0; width:auto; min-height:0; height:26px; flex:none; }
 #episodeTools #newTrackDrop { flex:1; min-width:100px; overflow:hidden; font-size:11px; }
+#convertDialog input { width:100%; margin:6px 0 12px; }
+#convertDialog .hint { line-height:1.5; }
+#convertDialog .primary { float:right; }
+.newsDialog video { width:100%; max-height:48vh; }

@@ -2503,6 +2503,8 @@ function showContext(x, y) {
   const menu = $("contextMenu");
   const c = first(),
     m = c && mediaOf(c);
+  $("convertStory").hidden = !selected().some(x =>
+    !x.story && !x.broadcast && !x.stingerId && ["audio","video"].includes(mediaOf(x)?.kind));
   $("smartSpread").hidden = m?.kind !== "audio" || !!(c.groupId || c.broadcast || c.stingerId);
   menu.querySelector('[data-action="photo-end"]').hidden=m?.kind!=="image"||!!(c.groupId||c.newsOverlay||c.stingerId||c.broadcast);
   if (c) $("activeTrack").value = c.track;
@@ -3010,7 +3012,8 @@ function pause() {
   for (const p of videoPool.values()) p.element.pause?.();
   $("playBtn").textContent = "▶";
 }
-async function play() {
+let previewStop = Infinity;
+async function play(stopAt = Infinity) {
   finishPreviewScrubbing();
   if (!project.clips.length) return;
   if (time >= Timeline.total(project.clips)) time = 0;
@@ -3022,6 +3025,7 @@ async function play() {
     const started = await transport.start(project, time, readyVideos, previewRate);
     if (!started || attempt !== playbackAttempt) return;
     preparing = false;
+    previewStop = stopAt;
     playing = true;
     $("playBtn").textContent = "Ⅱ";
     syncPlayers();
@@ -3064,9 +3068,10 @@ window.addEventListener("blur", () => releaseSlowPreview());
 function tick() {
   if (!playing) return;
   time = transport.time();
-  if (time >= Timeline.total(project.clips)) {
-    time = Timeline.total(project.clips);
+  const stop = Math.min(previewStop,Timeline.total(project.clips));
+  if (time >= stop) {
     pause();
+    time = stop;
   }
   syncPlayers();
   draw();

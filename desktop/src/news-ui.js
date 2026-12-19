@@ -147,32 +147,19 @@
     btn("Audio e immagini…", () => wizard(studio.importMedia())),
     btn("Importa cartella…", () => wizard(studio.smartFolder())),
     btn("Crea da registrazione…", () => {
-      const voices = project.clips
-        .filter(
-          (c) =>
-            mediaOf(c)?.kind === "audio" &&
-            !c.broadcast &&
-            !c.groupId &&
-            !c.stingerId,
-        )
-        .sort((a, b) => a.start - b.start);
-      if (!voices.length)
-        throw Error("Registra o aggiungi prima una voce alla timeline.");
-      const d = dialog("Scegli l’audio della timeline");
-      for (const c of voices)
-        d.append(
-          btn(
-            N.clock(c.start) +
-              " · " +
-              mediaOf(c).name +
-              " · " +
-              N.clock(T.duration(c)),
-            () => {
-              d.close();
-              return spread(c);
-            },
-          ),
-        );
+      if (selection.size) return convertSelection();
+      const sources = project.clips.filter(c =>
+        ["audio","video"].includes(mediaOf(c)?.kind) &&
+        !c.story && !c.broadcast && !c.stingerId
+      ).sort((a,b) => a.start-b.start);
+      if (!sources.length) throw Error("Aggiungi una registrazione audio o video alla timeline.");
+      const d = dialog("Scegli una registrazione");
+      d.append(el("p","hint","Per creare una sola notizia da più spezzoni, selezionali prima nella timeline."));
+      for (const c of sources)
+        d.append(btn(N.clock(c.start)+" · "+mediaOf(c).name+" · "+N.clock(T.duration(c)), () => {
+          d.close();
+          convert([c.id]);
+        }));
     }),
   );
   const distribute = btn("Distribuisci immagini…", () => {
@@ -181,6 +168,49 @@
   });
   distribute.id = "smartSpread";
   $("contextMenu").prepend(distribute);
+  function convert(ids) {
+    $("contextMenu").hidden = true;
+    pause();
+    const cs = N.conversionClips(project, ids);
+    const first = cs.find(c => ["video","audio"].includes(mediaOf(c).kind));
+    const d = dialog("Trasforma in notizia");
+    d.id = "convertDialog";
+    const name = el("input"), error = el("p", "smartWarn");
+    name.id = "storyName";
+    name.maxLength = 200;
+    name.dir = "auto";
+    name.setAttribute("aria-label","Nome della notizia");
+    name.value = mediaOf(first).name.replace(/\.[^.]+$/, "").slice(0,200);
+    const submit = btn("Crea notizia", () => {
+      try {
+        let story;
+        apply(p => { story = N.fromTimeline(p,ids,name.value); });
+        d.close();
+        resetView();
+        rail.click();
+        list.querySelector('[data-story="' + story.id + '"]')?.scrollIntoView({block:"nearest"});
+        toast("Notizia creata · " + story.title);
+      } catch (e) { error.textContent = e.message; }
+    });
+    submit.className = "primary";
+    d.append(el("p","hint",cs.length+" clip · "+N.clock(N.span(cs).d)+
+      " · Il montaggio resta nella posizione attuale. Video e audio restano insieme."),
+      el("label","","Nome della notizia"), name, error, submit);
+    d.addEventListener("keydown", e => {
+      e.stopPropagation();
+      if (e.key === "Enter" && e.target === name && !e.isComposing) {
+        e.preventDefault();
+        submit.click();
+      }
+    });
+    name.focus();
+    name.select();
+  }
+  const convertSelection = () => convert([...selection]);
+  const convertButton = btn("Trasforma in notizia…", convertSelection);
+  convertButton.id = "convertStory";
+  $("contextMenu").prepend(convertButton);
+  $("makeStory").onclick = safe(convertSelection);
   function spread(c) {
     return wizard(studio.importMedia(), c);
   }
@@ -601,13 +631,20 @@
     return i < 0 ? undefined : i;
   });
   function preview(r) {
+    const live = N.clips(project,r);
+    if (r.fromTimeline && live.length) {
+      const {start,d} = N.span(live);
+      jump(start);
+      return play(start+d);
+    }
     const cs = r.saved,
       source = cs.find((c) => !c.newsOverlay && mediaOf(c)?.kind === "image"),
       d = el("dialog", "newsDialog"),
       img = el("img"),
-      audio = el("audio");
+      audio = el(cs.some(c => mediaOf(c)?.kind === "video") ? "video" : "audio");
     audio.controls = true;
-    const voice = cs.find((c) => c.voiceNews);
+    const voice = cs.find(c => c.voiceNews && mediaOf(c)?.kind === "video") ||
+      cs.find(c => c.voiceNews);
     if (voice && mediaOf(voice)) {
       audio.src = mediaOf(voice).url;
       audio.onloadedmetadata = () => {
@@ -633,6 +670,7 @@
 
     const stage = el("div", "zipStage");
     stage.append(img);
+    stage.hidden = !source && !cs.some(c => c.newsOverlay);
     const layers = cs
       .filter((c) => c.newsOverlay)
       .map((c) => {
@@ -748,7 +786,11 @@
       if (r.excluded) b.prepend("⏸ ");
       menu.append(el("b", "", r.title));
       if (pics.length) img.src = mediaOf(pics[0]).url;
-      head.append(img, b);
+      const video = cs.find(c => mediaOf(c)?.kind === "video");
+      if (!pics.length && video) thumbnail(mediaOf(video),video.in,img);
+      if (!pics.length && !video) head.append(el("span","","♫"));
+      else head.append(img);
+      head.append(b);
       menu.append(
         el(
           "p",
@@ -756,7 +798,7 @@
           N.clock(dur(r)) +
             " · " +
             pics.length +
-            " foto · " +
+            " foto · " + (video ? "Video · " : "") +
             (live
               ? "▶ " + N.clock(start)
               : r.excluded

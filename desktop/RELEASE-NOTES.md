@@ -1,3 +1,17 @@
+# AKhbar Studio 0.7.0
+
+## Trasforma in notizia
+
+Seleziona una clip audio, un video o più spezzoni della stessa notizia. Per selezionare più clip tieni premuto Ctrl mentre fai clic. Usa **Trasforma in notizia** sopra la timeline o nel menu del tasto destro, inserisci il nome e premi **Invio**. Con **Esc** chiudi senza modificare il montaggio.
+
+Una registrazione dello schermo mantiene immagini e audio nello stesso video. Anche una registrazione solo audio può diventare una notizia senza foto. Il nome identifica la scheda in **Notizie** e il segnalibro della puntata. Il comando conserva tempi, tagli, volumi, velocità, effetti e tracce. Non genera una grafica sul video.
+
+Le clip unite o raggruppate entrano insieme nella notizia. Le notizie già presenti e gli stacchetti sono protetti da una seconda assegnazione. Puoi annullare l'intera conversione con **Ctrl+Z**.
+
+Se preferisci partire dalla raccolta, usa **Notizie → ⚡ Importa → Crea da registrazione…**. Senza una selezione attiva puoi scegliere una registrazione libera della timeline.
+
+Per le verifiche automatiche della conversione esegui `npm run test:convert` nella cartella `desktop` con le dipendenze installate e un display disponibile.
+
 # AKhbar Studio 0.6.6
 
 ## Riascolto e tagli
