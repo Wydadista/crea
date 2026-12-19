@@ -648,6 +648,14 @@ async function renderProject(
         }
         rasters.set(c.id, { ...r, folder });
       }
+    const Pointer = require("./pointer");
+    const pointerPlan = Pointer.plan(p);
+    const pointerFile = path.join(dir,"mouse.pam");
+    if(pointerPlan.length) {
+      const {pixels,size} = Pointer.arrow(p.pointer,H);
+      const header = ["P7","WIDTH "+size,"HEIGHT "+size,"DEPTH 4","MAXVAL 255","TUPLTYPE RGB_ALPHA","ENDHDR",""].join("\n");
+      await fs.writeFile(pointerFile,Buffer.concat([Buffer.from(header),Buffer.from(pixels)]));
+    }
     const endFrame = Math.ceil(total * fps),
       spans = p.clips.map((c) => ({
         c,
@@ -1002,6 +1010,23 @@ async function renderProject(
             `[${inputIndex}:a]atrim=start=0:duration=${d * speed},asetpts=PTS-STARTPTS,${tempo(speed)},${processing ? processing + "," : ""}${volumeFilter(c, offset)},apad,atrim=duration=${d}[${label}]`,
           );
           audios.push(`[${label}]`);
+        }
+      }
+      if (pointerPlan.length) {
+        const commands=[];
+        let last="";
+        for(let n=0;n<Math.round(d*fps);n++) {
+          const pos=Pointer.at(pointerPlan,start+n/fps,W,H);
+          const [x,y]=pos||[-1000,-1000];
+          if(last===String(pos)) continue;
+          last=String(pos);
+          commands.push(Math.max(0,(n-.25)/fps).toFixed(6)+" overlay@mouse x "+x+",overlay@mouse y "+y);
+        }
+        if(commands.length && (commands.length>1 || last!=="null")) {
+          args.push("-i",pointerFile);
+          filters.push("["+video+"]sendcmd=c='"+commands.join(";")+" '[motion]");
+          filters.push("[motion]["+index+":v]overlay@mouse=0:0:format=auto:repeatlast=1[withmouse]");
+          video="withmouse";
         }
       }
       filters.push(

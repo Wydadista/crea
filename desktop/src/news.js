@@ -638,7 +638,61 @@
     if (p.newsStart >= stop - 1e-7) p.newsStart = Math.max(0, p.newsStart + shift);
     return T.validate(p);
   }
+  // Half-open episode interval. Map both ends independently, once per edit.
+  function cut(input, a, b) {
+    const p = structuredClone(input), eps = 1e-8;
+    const linked = c => c.story && !c.freeNews;
+    const voices = p.clips.filter(c => linked(c) && c.voiceNews &&
+      c.start < b - eps && end(c) > a + eps);
+    if (!(Number.isFinite(a) && Number.isFinite(b) && a >= 0 &&
+          b > a && b <= T.total(p.clips) + eps && voices.length))
+      throw Error("Seleziona un intervallo sul parlato della notizia.");
+    const map = t => t <= a ? t : t < b ? a : t - (b - a);
+    const affected = new Set(voices.map(c => c.story));
+    p.clips = p.clips.flatMap(c => {
+      const stop = end(c), start = c.start;
+      if ((!linked(c) && !c.broadcast && !c.stingerId) || stop <= a + eps) return [c];
+      if (start >= b - eps) {
+        move([c], map(start));
+        return [c];
+      }
+      if (start >= a - eps && stop <= b + eps) return [];
+      if (c.joinedSegments) throw Error("Separa prima le clip unite che attraversano il taglio.");
+      const still = ["image","annotation","effect"].includes(kind(p,c));
+      if (still) {
+        c.start = map(start);
+        c.out = c.in + (map(stop) - c.start) * (c.speed || 1);
+        return [c];
+      }
+      const parts = [];
+      c.sourceInstanceId ||= c.id;
+      if (start < a - eps) parts.push({...c, out:T.sourceTime(c,a)});
+      if (stop > b + eps) {
+        const right = {...c, start:a, in:T.sourceTime(c,b)};
+        if (parts.length) right.id = id();
+        parts.push(right);
+      }
+      for (const part of parts) if (part.attachments)
+        part.attachments = part.attachments.filter(x => x.sourceIn < part.out && x.sourceOut > part.in)
+          .map(x => ({...x, parentId:part.id, id:part.id === c.id ? x.id : id()}));
+      return parts;
+    });
+    for (const m of p.markers || []) if (m.story) m.time = map(m.time);
+    for (const r of p.news || []) {
+      if (!affected.has(r.id)) continue;
+      if (!clips(p,r).length) {
+        r.excluded = true;
+        p.markers = (p.markers || []).filter(m => m.story !== r.id);
+      } else {
+        capture(p,r);
+        mark(p,r);
+      }
+    }
+    if (!T.canPlace([],p.clips)) throw Error("Una clip indipendente blocca lo spostamento.");
+    return T.validate(p);
+  }
   const api = {
+    cut,
     editBreak,
     compose,
     rows,

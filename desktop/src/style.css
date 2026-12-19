@@ -1740,9 +1740,10 @@ header .project-name {
 #playhead {
   top: 24px !important;
 }
-#recordRangeOverlay {
-  display: none !important;
-}
+#recordRangeOverlay:not([hidden]) { z-index: 12; background: #ff685530; border-color: #ff846e; }
+#episodeTools { display:flex; align-items:center; gap:8px; padding:4px 12px; font-size:12px; overflow-x:auto; flex-shrink:0; white-space:nowrap; }
+#episodeTools button, #episodeTools select { padding:4px 8px; font-size:12px; }
+#reviewHelp { color:#ffbd8d; }
 #alignGuides {
   position: absolute;
   left: 0;
@@ -3823,3 +3824,10 @@ dialog.bestDialog {width:min(1050px,94vw);max-width:96vw}
 .bestList details input {display:block;width:100%;margin:6px 0}
 .bestList summary {cursor:pointer;color:#87cfff;margin-top:5px}
 .bestError {color:#ffad93}
+#pointerDialog fieldset { display:grid; gap:16px; border:none; }
+#pointerDialog label { display:flex; align-items:center; justify-content:space-between; gap:14px; }
+#pointerDialog fieldset div { text-align:right; }
+#episodeTools { height:34px; padding:2px 10px; overflow-y:hidden; }
+#episodeTools label { display:inline-flex; align-items:center; gap:6px; margin:0; width:auto; }
+#episodeTools button, #episodeTools select { margin:0; width:auto; min-height:0; height:26px; flex:none; }
+#episodeTools #newTrackDrop { flex:1; min-width:100px; overflow:hidden; font-size:11px; }

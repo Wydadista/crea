@@ -753,11 +753,7 @@
           ><button id="markRangeStart">Inizio = cursore</button
           ><label
             >a (s)<input
-              id="rangeEnd"
-              type="number"
-              min="0"
-              step="0.01"
-              value="5" /></label
+              id="rangeEnd" type="number" min="0" step="0.001" value="0" /></label
           ><button id="markRangeEnd">Fine = cursore</button
           ><button
             id="recordPhrase"
@@ -793,9 +789,15 @@
           /><button id="zoomIn">＋</button><span id="zoomLabel"></span>
         </div>
       </div>
-      <div id="newTrackDrop">
-        Trascina qui un elemento per creare una nuova traccia
+      <div id="episodeTools">
+        <label>Ascolto <select id="listenRate"><option value="1">1×</option><option value="1.5">1,5×</option><option value="2">2×</option><option value="2.5">2,5×</option></select></label>
+        <button id="reviewVoice">Revisione · F8</button>
+        <button id="removeRange" disabled title="Maiusc + trascina sul righello per selezionare">Taglia intervallo</button>
+        <button id="mouseSettings">Mouse naturale</button>
+        <span id="reviewHelp" hidden>1× · Trascina sul righello o sulla voce e premi Invio</span>
+        <div id="newTrackDrop">Trascina qui per creare una traccia</div>
       </div>
+
       <div class="timeline-body">
         <div class="track-labels">
           <div class="ruler-label">
@@ -850,6 +852,18 @@
         ><span id="durationLabel"></span>
       </footer>
     </section>
+    <dialog id="pointerDialog" aria-labelledby="pointerTitle">
+      <h2 id="pointerTitle">Mouse naturale</h2>
+      <fieldset>
+        <label>Mostra su <select id="pointerMode"><option value="off">Disattivato</option><option value="all">Tutte le immagini</option><option value="screens">Solo screenshot</option></select></label>
+        <label>Velocità <input id="pointerSpeed" type="range" min=".5" max="2" step=".1"></label>
+        <label>Dimensione <input id="pointerSize" type="range" min="20" max="64"></label>
+        <label>Frequenza delle pause <input id="pointerPause" type="range" min="0" max="1" step=".05"></label>
+        <label><input type="checkbox" id="pointerSmart"> Privilegia le zone ricche di dettagli</label>
+        <button id="pointerNew">Genera nuovo movimento</button>
+        <div><button id="pointerCancel">Annulla</button> <button id="pointerApply" class="primary">Applica</button></div>
+      </fieldset>
+    </dialog>
     <dialog id="exportDialog" aria-labelledby="exportTitle">
       <form method="dialog" id="exportForm">
         <header class="export-header">
@@ -1393,7 +1407,9 @@
     <script src="capture-preview.js"></script>
     <script src="meter.js"></script>
     <script src="preview-preparation.js"></script>
+    <script src="pointer.js"></script>
     <script src="renderer.js"></script>
+    <script src="pointer-ui.js"></script>
     <script src="studio-v4.js"></script>
     <script src="studio-v41.js"></script>
     <script src="volume-editing.js"></script>

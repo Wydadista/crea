@@ -726,6 +726,7 @@ function renderRuler() {
 }
 let lastNewsPress;
 function renderTimeline() {
+  window.pointerPreview?.invalidate();
   const sc = $("timelineScroll"),
     total = Timeline.total(project.clips);
   const minimum = minimumZoom();
@@ -830,6 +831,7 @@ function renderTimeline() {
     if (members.some((c) => waves.get(c.mediaId)?.pending))
       node.classList.add("wave-pending");
     node.onpointerdown = (e) => {
+      if (reviewSession && members.some(linkedVoice)) return $("ruler").onpointerdown(e);
       if (c.story && e.button === 0) {
         const now = performance.now();
         if (
@@ -1185,9 +1187,81 @@ function finishTrim(clip, side, shorten, fallback = null) {
   changed();
   if (review !== null) revealHead();
 }
+let reviewSession = null;
+function linkedVoice(c) {
+  return c?.story && c.voiceNews && !c.freeNews;
+}
+function clearEpisodeRange() {
+  $("rangeStart").value = $("rangeEnd").value = "0";
+  drawRecordRange();
+}
+function restoreReview() {
+  if (!reviewSession) return;
+  const saved = reviewSession;
+  reviewSession = null;
+  previewRate = saved.rate;
+  scale = saved.zoom;
+  fitTimeline = saved.fit;
+  $("listenRate").disabled = false;
+  $("listenRate").value = String(saved.rate);
+  $("reviewVoice").textContent = "Revisione · F8";
+  $("reviewHelp").hidden = true;
+  return saved;
+}
+function finishReview(at, resume) {
+  pause();
+  const saved = restoreReview();
+  time = Math.min(at, Timeline.total(project.clips));
+  clearEpisodeRange();
+  render();
+  revealHead();
+  if (saved) $("timelineScroll").scrollTop = saved.scrollTop;
+  if ((saved || resume) && time < Timeline.total(project.clips)) play();
+}
+function toggleReview() {
+  if (reviewSession) return finishReview(reviewSession.at);
+  releaseSlowPreview();
+  if (!project.clips.some(linkedVoice)) return toast("Importa una notizia con audio.");
+  pause();
+  const sc = $("timelineScroll");
+  reviewSession = {at:time, rate:previewRate, zoom:scale, fit:fitTimeline, scrollTop:sc.scrollTop};
+  time = Math.max(0,time-5);
+  previewRate = 1;
+  $("listenRate").value = "1";
+  $("listenRate").disabled = true;
+  $("reviewVoice").textContent = "Esci · Esc";
+  $("reviewHelp").hidden = false;
+  clearEpisodeRange();
+  setZoom(Math.max(160,scale*3));
+  sc.scrollLeft = Math.max(0, time * scale - 32);
+  const voice = Timeline.active(project.clips,reviewSession.at).find(linkedVoice);
+  const row = voice && $("track" + voice.track);
+  if (row?.offsetHeight) sc.scrollTop = row.offsetTop - $("ruler").offsetHeight;
+  play();
+}
+function cutEpisode(ranges) {
+  try {
+    let next = project;
+    const resume = playing || preparing;
+    const sorted = ranges.sort((x,y) => y[0]-x[0]);
+    for (const [a,b] of sorted) next = News.cut(next,a,b);
+    pause();
+    checkpoint();
+    project = next;
+    selection.clear();
+    resetPlayers();
+    finishReview(sorted.at(-1)[0],resume);
+  } catch (error) { toast(error.message); }
+}
+$("listenRate").onchange = e => { changePreviewRate(Number(e.target.value)); e.target.blur(); };
+$("reviewVoice").onclick = toggleReview;
+$("removeRange").onclick = () => cutEpisode([[+$("rangeStart").value,+$("rangeEnd").value]]);
+
 function trimStartAtPlayhead() {
   pause();
   try {
+    const voice = (selection.size ? selected() : project.clips).find(c => linkedVoice(c) && c.start < time && time < c.start+Timeline.duration(c));
+    if (voice) return cutEpisode([[voice.start,time]]);
     const { project: next, clip } = Timeline.trimStartAt(
       project, [...selection], time, rippleFamily,
     );
@@ -1415,8 +1489,12 @@ function trimDrag(e, c, side) {
     move(ev);
     let shortened = false;
     try {
-      const result = Timeline.trimFamilySegment(before, c.id, c, rippleFamily);
-      if (c.voiceNews) News.adapt(result, before);
+      const result = linkedVoice(old) && c.in > old.in
+        ? News.cut(before, old.start, c.start)
+        : linkedVoice(old) && c.out < old.out
+          ? News.cut(before, c.start+Timeline.duration(c), old.start+Timeline.duration(old))
+          : Timeline.trimFamilySegment(before, c.id, c, rippleFamily);
+      if (c.voiceNews && c.in <= old.in && c.out >= old.out) News.adapt(result, before);
       if (JSON.stringify(result) !== JSON.stringify(before)) {
         history.push(JSON.stringify(before));
         future = [];
@@ -1576,7 +1654,7 @@ $("ruler").onpointerdown = (e) => {
   if (e.button !== 0) return;
   e.preventDefault();
   pause();
-  if (e.shiftKey) {
+  if (e.shiftKey || reviewSession) {
     const begin = Math.max(
       0,
       (e.clientX - $("ruler").getBoundingClientRect().left) / scale,
@@ -1591,7 +1669,7 @@ $("ruler").onpointerdown = (e) => {
       drawRecordRange();
     };
     range(e);
-    captureMove(e, range);
+    captureMove(e, range, ev => ev.type === "pointercancel" ? clearEpisodeRange() : range(ev));
     return;
   }
   const move = (ev) =>
@@ -2003,7 +2081,10 @@ for (const id of [
 function split() {
   let ids;
   try {
-    ids = Timeline.splitTargets(project.clips, [...selection], time);
+    const voices = selected().filter(linkedVoice);
+    // A compact story selects every layer. Split only its speech, so a
+    // subsequent deletion cannot fragment a title spanning several images.
+    ids = Timeline.splitTargets(project.clips, voices.length ? voices.map(c=>c.id) : [...selection], time);
   } catch (error) {
     return toast(error.message);
   }
@@ -2077,6 +2158,8 @@ function split() {
   changed();
 }
 function remove() {
+  if (selection.size && selected().every(linkedVoice))
+    return cutEpisode(selected().map(c => [c.start,c.start+Timeline.duration(c)]));
   const first = selected()[0];
   if (
     first?.story &&
@@ -2113,6 +2196,10 @@ function copyTimelineSelection() {
 function cutTimelineSelection() {
   if (!selection.size) return;
   try {
+    if (selected().every(linkedVoice)) {
+      timelineClipboard = Timeline.copySelection(project, [...selection]);
+      return cutEpisode(selected().map(c => [c.start,c.start+Timeline.duration(c)]));
+    }
     const result = Timeline.cutSelection(project, groupMembers([...selection]));
     pause();
     checkpoint();
@@ -2895,6 +2982,7 @@ function draw() {
         );
     }
   }
+  window.pointerPreview?.draw(ctx,pt,cv.width,cv.height);
   const c = selectedPreviewClip();
   if (c) {
     const box = previewBox(c);
@@ -2953,7 +3041,7 @@ function changePreviewRate(rate) {
   if (resume) play();
 }
 function holdSlowPreview(event) {
-  if (event.repeat || slowKey !== null) return;
+  if (reviewSession || event.repeat || slowKey !== null) return;
   const at = playing ? transport.time() : time;
   const active = Timeline.active(project.clips, at).reverse().filter((c) => {
     const m = mediaOf(c);
@@ -2969,7 +3057,7 @@ function holdSlowPreview(event) {
 function releaseSlowPreview(event) {
   if (slowKey === null || (event && (event.code || event.key) !== slowKey)) return;
   slowKey = null;
-  changePreviewRate(1);
+  changePreviewRate(reviewSession ? 1 : Number($("listenRate").value));
 }
 window.addEventListener("keyup", releaseSlowPreview);
 window.addEventListener("blur", () => releaseSlowPreview());
@@ -3347,6 +3435,11 @@ document.onkeydown = (e) => {
     e.target.isContentEditable
   )
     return;
+  if (e.key === "F8" || (reviewSession && ["Escape","Enter"].includes(e.key))) {
+    e.preventDefault();
+    if (!e.repeat) e.key === "Enter" ? $("removeRange").click() : toggleReview();
+    return;
+  }
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if ((e.ctrlKey || e.metaKey) && ["c", "v", "x"].includes(k)) {
     e.preventDefault();
@@ -4706,6 +4799,8 @@ function applyOpened(data, recovered = false) {
   waveQueue = Promise.resolve();
   selection.clear();
   time = 0;
+  restoreReview();
+  clearEpisodeRange();
   history = [];
   future = [];
   resetPlayers();
@@ -5083,6 +5178,9 @@ function drawRecordRange() {
     to = Number($("rangeEnd").value),
     overlay = $("recordRangeOverlay");
   overlay.hidden = !(to > from);
+  $("removeRange").disabled = overlay.hidden;
+  $("removeRange").textContent = overlay.hidden ? "Taglia intervallo" :
+    "Taglia " + (to-from).toFixed(3).replace(".",",") + " s";
   overlay.style.left = from * scale + "px";
   overlay.style.width = Math.max(0, (to - from) * scale) + "px";
 }

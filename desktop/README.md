@@ -1,4 +1,6 @@
-# AKhbar studio 0.6.5
+# AKhbar studio 0.6.6
+
+[Riascolto a 2,5×, tagli sincronizzati e mouse naturale](RELEASE-NOTES.md)
 
 [Archivio Best Of](ARCHIVIO.md)
 

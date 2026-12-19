@@ -1,3 +1,27 @@
+# AKhbar Studio 0.6.6
+
+## Riascolto e tagli
+
+Scegli **Ascolto → 2,5×** sopra la timeline. La velocità della clip nelle proprietà continua a modificare il montaggio. Il selettore Ascolto cambia solo l’anteprima.
+
+- **F8** torna indietro di cinque secondi della puntata e riproduce a 1× con la forma d’onda ingrandita.
+- Trascina sul righello o sulla voce per evidenziare l’errore. Controlla la durata sul pulsante **Taglia**. Con **Invio** confermi il taglio e riparti da lì. Con **Esc** riparti dal punto in cui hai premuto F8. Entrambi ripristinano velocità e zoom.
+- Fuori dalla revisione puoi tenere premuto Maiusc e trascinare sul righello, poi scegliere **Taglia intervallo**.
+- Il taglio deve interessare la voce di almeno una notizia collegata. Il comando aggiorna la voce, i titoli, le foto, gli stacchetti e gli elementi della regia automatica. Le clip indipendenti restano ferme. In caso di conflitto il programma annulla l’operazione. Se un gruppo unito attraversa il taglio, separalo prima.
+- **Annulla** e **Ripeti** agiscono sull’intera operazione. Quando importi uno ZIP, due occorrenze contigue dello stesso PNG di titolo diventano una sola clip.
+
+## Mouse naturale
+
+Apri **Mouse naturale** e scegli tutte le immagini o solo gli screenshot. Il programma legge il campo `kind` dei fotogrammi nello ZIP. In assenza del campo usa il nome del file per riconoscere gli screenshot. I titoli e il logo della regia sono esclusi.
+
+Regola velocità, dimensione e frequenza delle pause. **Genera nuovo movimento** applica subito un percorso diverso. Il progetto salva il seme del percorso, le impostazioni e gli eventuali punti di interesse. Dopo un taglio, anteprima ed esportazione ricostruiscono lo stesso movimento sui nuovi intervalli.
+
+**Privilegia le zone ricche di dettagli** usa il contrasto locale. È una stima visiva, senza riconoscimento del testo o del significato delle cifre. La freccia resta nella zona centrale per lasciare liberi gli spazi abituali del logo e del titolo in basso. Per grafiche in posizioni diverse conviene verificare l’anteprima.
+
+## Verifiche
+
+Da `desktop`, con le dipendenze installate, esegui `npm run test:episode` per i test di montaggio e di interfaccia. Il test Electron richiede un display. La prova video usa foto a tinta unita e due fasce di colore diverso per verificare il cambio contemporaneo di foto e titolo nel file MP4.
+
 # AKhbar Studio 0.6.1
 
 - La raccolta ZIP mostra foto e titolo con un menu ⋯ per riga. Puoi allargarla oppure importare direttamente in timeline.

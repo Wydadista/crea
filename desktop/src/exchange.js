@@ -228,8 +228,15 @@ function assemble(tracks, media) {
         1,
         track.offset_ms + frame.start_ms,
         frame.end_ms - frame.start_ms,
-      );
+      ).frameKind = frame.kind;
+    const titles = [];
     for (const layer of track.overlays || []) {
+      const last = titles.at(-1);
+      if (last && last.file === layer.file && last.end_ms === layer.start_ms)
+        last.end_ms = layer.end_ms;
+      else titles.push({...layer});
+    }
+    for (const layer of titles) {
       const graphic = insert(
         layer.file,
         2,
