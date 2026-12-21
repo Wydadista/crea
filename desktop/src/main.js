@@ -252,6 +252,15 @@ app.whenReady().then(() => {
     });
 });
 app.on("window-all-closed", () => app.quit());
+ipcMain.handle("read-article", (_e, png) => require("./page-ocr")(png));
+ipcMain.handle("pick-photos", async (_e, many) => {
+  const result = await dialog.showOpenDialog(win, {
+    title: many ? "Inserisci immagini in ordine di nome" : "Scegli una foto",
+    properties: many ? ["openFile","multiSelections"] : ["openFile"],
+    filters: [{name:"Immagini", extensions:["png","jpg","jpeg","webp","bmp"]}],
+  });
+  return result.canceled ? null : importFiles(result.filePaths);
+});
 ipcMain.handle("import", async () => {
   const result = await dialog.showOpenDialog(win, {
     properties: ["openFile", "multiSelections"],

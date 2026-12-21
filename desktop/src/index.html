@@ -860,10 +860,14 @@
         <label>Velocità <input id="pointerSpeed" type="range" min=".5" max="2" step=".1"></label>
         <label>Dimensione <input id="pointerSize" type="range" min="20" max="64"></label>
         <label>Frequenza delle pause <input id="pointerPause" type="range" min="0" max="1" step=".05"></label>
-        <label><input type="checkbox" id="pointerSmart"> Privilegia le zone ricche di dettagli</label>
+        <label><input type="checkbox" id="pointerSmart"> Lettura intelligente</label>
+        <p class="hint">Segue le righe, rallenta sulle cifre e si sposta sulle foto. Analisi locale in italiano.</p>
+        <label><input type="checkbox" id="pointerHighlight"> Evidenzia la riga in lettura</label>
+        <label><input type="checkbox" id="pointerDetect"> Evita i cursori già presenti</label>
+        <p class="hint" id="pointerSummary" role="status"></p>
         <button id="pointerNew">Genera nuovo movimento</button>
-        <div><button id="pointerCancel">Annulla</button> <button id="pointerApply" class="primary">Applica</button></div>
       </fieldset>
+      <div class="pointerActions"><button id="pointerCancel">Annulla</button> <button id="pointerApply" class="primary">Applica</button></div>
     </dialog>
     <dialog id="exportDialog" aria-labelledby="exportTitle">
       <form method="dialog" id="exportForm">
@@ -1400,6 +1404,7 @@
     <div id="toast" role="status" hidden></div>
     <script src="model.js"></script>
     <script src="news.js"></script>
+    <script src="story-edits.js"></script>
     <script src="scene.js"></script>
     <script src="playback.js"></script>
     <script src="preview.js"></script>
@@ -1408,6 +1413,8 @@
     <script src="capture-preview.js"></script>
     <script src="meter.js"></script>
     <script src="preview-preparation.js"></script>
+    <script src="article.js"></script>
+    <script src="reading.js"></script>
     <script src="pointer.js"></script>
     <script src="renderer.js"></script>
     <script src="pointer-ui.js"></script>
@@ -1418,6 +1425,7 @@
     <script src="studio-v414.js"></script>
     <script src="recorder-v4.js"></script>
     <script src="news-ui.js"></script>
+    <script src="story-ui.js"></script>
     <script src="best-ui.js"></script>
   </body>
 </html>

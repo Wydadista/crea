@@ -3835,3 +3835,10 @@ dialog.bestDialog {width:min(1050px,94vw);max-width:96vw}
 #convertDialog .hint { line-height:1.5; }
 #convertDialog .primary { float:right; }
 .newsDialog video { width:100%; max-height:48vh; }
+#pointerDialog { width:min(440px,92vw); padding:22px; max-height:90vh; overflow:auto; }
+#pointerDialog fieldset { margin:14px 0; padding:0; gap:12px; }
+#pointerDialog label:has(input[type="checkbox"]) { justify-content:flex-start; gap:8px; }
+#pointerDialog .hint { font-size:12px; line-height:1.5; margin:0; color:#b5c5d5; overflow-wrap:anywhere; }
+#pointerDialog #pointerSummary { padding:9px 12px; background:#111820; border-radius:6px; }
+.pointerActions { display:flex; justify-content:flex-end; gap:8px; }
+#contextMenu .photo-command:not([hidden]) { color:#c4f297; }

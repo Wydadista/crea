@@ -37,6 +37,8 @@ contextBridge.exposeInMainWorld("studio", {
   onExchangeProgress: (fn) =>
     ipcRenderer.on("exchange-progress", (_event, state) => fn(state)),
   smartFolder: () => ipcRenderer.invoke("smart-folder"),
+  readArticle: (png) => ipcRenderer.invoke("read-article",png),
+  pickPhotos: (many) => ipcRenderer.invoke("pick-photos", many),
   importMedia: () => ipcRenderer.invoke("import"),
   importPaths: (files) => ipcRenderer.invoke("import-paths", files),
   filePath: (file) => webUtils.getPathForFile(file),

@@ -238,7 +238,7 @@ const BestUI = (() => {
         );
     }
     async function compose(append) {
-      const ids = [...selected];
+      let ids = [...selected];
       if (!ids.length) throw Error("Seleziona almeno una notizia.");
       const name = append
         ? $("projectTitle").textContent
@@ -251,7 +251,12 @@ const BestUI = (() => {
             ids,
             project: append ? project : null,
           });
-          if (append) applyAppendedExchange({ project: next, start }, false);
+          if (append) {
+            const accepted=await StoryUI.appended(next);
+            if(!accepted.length)return;
+            ids=accepted.map(r=>r.archiveId);
+            applyAppendedExchange({ project: next, start }, false);
+          }
           else {
             await studio.resetProject();
             applyOpened(next, true);

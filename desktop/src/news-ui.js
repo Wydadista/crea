@@ -181,10 +181,10 @@
     name.dir = "auto";
     name.setAttribute("aria-label","Nome della notizia");
     name.value = mediaOf(first).name.replace(/\.[^.]+$/, "").slice(0,200);
-    const submit = btn("Crea notizia", () => {
+    const submit = btn("Crea notizia", async () => {
       try {
         let story;
-        apply(p => { story = N.fromTimeline(p,ids,name.value); });
+        if (!await addStory(p => { story = N.fromTimeline(p,ids,name.value); })) return;
         d.close();
         resetView();
         rail.click();
@@ -322,10 +322,10 @@
       stretch = check("Adatta il titolo alla voce");
     const ok = btn(
       source ? "Applica alla voce" : "Aggiungi alla timeline",
-      () => {
+      async () => {
         try {
           let v;
-          apply((p) => {
+          if (!await addStory((p) => {
             v = N.compose(p, {
               source: source?.id,
               audio,
@@ -337,7 +337,7 @@
               stretch: stretch.checked,
               seconds: workspacePrefs.imageDuration,
             });
-          });
+          })) return;
           d.close();
           resetView();
           rail.click();
@@ -504,8 +504,33 @@
         throw Error("Sblocca prima la posizione fissa.");
     }, true);
   }
-  function insert(id, index) {
+  async function addStory(edit) {
+    const p=clone(project);
+    if(!N.rows(p).length)p.newsStart=T.total(p.clips.filter(c=>!c.broadcast));
+    edit(p);
+    const fresh=p.news.slice(project.news?.length||0);
+    if(fresh.length && !(await StoryUI.approve(p,fresh)).length)return false;
+    if(!await pointerPreview.prepare(p))return false;
+    apply(target=>Object.assign(target,p));
+    return true;
+  }
+  async function prepareRows(rows) {
+    if(project.pointer?.version!==2)return {};
+    const p={media:project.media,clips:rows.flatMap(r=>r.saved),pointer:clone(project.pointer)};
+    return await pointerPreview.prepare(p)?{pointer:p.pointer}:null;
+  }
+  async function insert(id, index, fromLibrary=false) {
+    const row=find(project,id);
+    let prepared={};
+    if(N.clips(project,row).length) {
+      if(fromLibrary && !await StoryUI.confirmExisting(row,true)) return;
+    }else {
+      if(!(await StoryUI.approve(project,[row],true)).length)return;
+      prepared=await prepareRows([row]);
+      if(!prepared)return;
+    }
     ordered((p, a) => {
+      Object.assign(p,prepared);
       const r = find(p, id),
         i = a.indexOf(r);
       if (i < 0) N.restore(p, r);
@@ -617,7 +642,7 @@
           e.preventDefault();
           e.stopImmediatePropagation();
           if (type === "drop")
-            safe(() => insert(e.dataTransfer.getData(mime), where(e)))();
+            safe(() => insert(e.dataTransfer.getData(mime), where(e), mode==="library"))();
         },
         true,
       );
@@ -725,15 +750,22 @@
     actions.replaceChildren();
     if (lib)
       actions.append(
-        btn("Aggiungi tutte", () =>
-          ordered((p, a) => {
-            for (const r of p.news || [])
-              if (!a.includes(r) && !r.excluded) {
-                N.restore(p, r);
-                a.push(r);
-              }
-          }),
-        ),
+        btn("Aggiungi tutte", async () => {
+          const candidates=(project.news||[]).filter(r=>!a.includes(r)&&!r.excluded);
+          if(!candidates.length) return toast("Nessuna nuova notizia da aggiungere.");
+          const accepted=await StoryUI.approve(project,candidates,true);
+          if(!accepted.length)return;
+          const prepared=await prepareRows(accepted);
+          if(!prepared)return;
+          ordered((p,order)=>{
+            Object.assign(p,prepared);
+            for(const row of accepted){
+              const r=find(p,row.id);
+              N.restore(p,r);
+              order.push(r);
+            }
+          });
+        }),
       );
     else
       actions.append(

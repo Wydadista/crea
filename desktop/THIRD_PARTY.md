@@ -17,3 +17,7 @@ DeepFilterNet (motore CPU `deep-filter` v0.5.6 e modello preaddestrato **DeepFil
 - Modello: https://github.com/Rikorose/DeepFilterNet/blob/main/models/DeepFilterNet3_onnx.tar.gz
 
 La lettura locale degli archivi ZIP utilizza [yauzl](https://github.com/thejoshwolfe/yauzl) e pend (MIT). I test creano i pacchetti con yazl (MIT).
+
+## Lettura locale delle immagini
+
+Il riconoscimento del testo utilizza [Tesseract.js](https://github.com/naptha/tesseract.js) e [Tesseract.js-core](https://github.com/naptha/tesseract.js-core) (Apache-2.0). Il pacchetto [@tesseract.js-data/ita](https://github.com/naptha/tessdata) (MIT) distribuisce i [dati italiani di Tesseract](https://github.com/tesseract-ocr/tessdata_fast) (Apache-2.0).

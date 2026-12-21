@@ -1,9 +1,12 @@
 // A versioned seed and stable clip IDs reproduce curves after a save or edit.
 (function (root, T) {
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-  function plan(p) {
+  const reading =
+    typeof module !== "undefined" ? require("./reading") : root.ReadingMotion;
+  function plan(p, fps = 30) {
     const cfg = p.pointer;
     if (!["all", "screens"].includes(cfg?.mode)) return [];
+    if (cfg.version === 2) return reading.plan(p, fps);
     const media = new Map(p.media.map((m) => [m.id, m]));
     const photos = p.clips
       .filter((c) => {
@@ -61,7 +64,7 @@
     }
     return segments;
   }
-  function at(plan, t, w, h) {
+  function segment(plan, t) {
     let low = 0,
       high = plan.length;
     while (low < high) {
@@ -71,12 +74,23 @@
     }
     const s = plan[low - 1];
     if (!s || t >= s.end) return null;
+    return s;
+  }
+  function highlight(plan, t, w, h) {
+    return reading.highlight(segment(plan, t), t, w, h);
+  }
+  function at(plan, t, w, h) {
+    const s = segment(plan, t);
+    if (!s) return null;
     const f = (t - s.t) / (s.end - s.t),
       k = f * f * (3 - 2 * f);
-    return [
-      Math.round(w * (s.x + (s.X - s.x) * k)),
-      Math.round(h * (s.y + (s.Y - s.y) * k + 4 * k * (1 - k) * s.bend)),
-    ];
+    let x = s.x + (s.X - s.x) * k,
+      y = s.y + (s.Y - s.y) * k + 4 * k * (1 - k) * s.bend;
+    if (s.safe) {
+      x = clamp(x, s.safe.x, s.safe.r);
+      y = clamp(y, s.safe.y, s.safe.b);
+    }
+    return [Math.round(w * x), Math.round(h * y)];
   }
   // Rasterize the same black outline and white fill for Canvas and FFmpeg.
   function arrow(cfg, h) {
@@ -118,7 +132,7 @@
       }
     return { pixels, size };
   }
-  const api = { plan, at, arrow };
+  const api = { plan, at, arrow, highlight };
   if (typeof module !== "undefined") module.exports = api;
   else root.NaturalPointer = api;
 })(globalThis, typeof module !== "undefined" ? require("./model") : Timeline);

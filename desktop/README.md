@@ -1,6 +1,8 @@
-# AKhbar studio 0.7.0
+# AKhbar studio 0.7.1
 
-[Trasforma audio e video montati in una notizia](RELEASE-NOTES.md)
+[Guida 0.7.1 · Foto in timeline, avviso doppioni e lettura intelligente](RELEASE-NOTES.md)
+
+[Trasforma audio e video montati in una notizia](RELEASE-NOTES.md#trasforma-in-notizia)
 
 [Archivio Best Of](ARCHIVIO.md)
 

@@ -42,6 +42,13 @@ const { fixture, writeZip } = require("./exchange-fixture.cjs");
       await page.click("#fileMenu summary");
       await page.click("#" + id);
     };
+    // These fixtures deliberately append the same two stories several times.
+    const confirmDuplicates = async (count) => {
+      const button = page.locator("#appDialog[open]")
+        .filter({ hasText: "Possibile doppione" })
+        .locator('[data-choice="1"]');
+      for (let i = 0; i < count; i++) await button.click();
+    };
     const ready = () =>
       page.waitForFunction(
         () => !transitionBusy && !document.querySelector("dialog[open]"),
@@ -95,6 +102,7 @@ const { fixture, writeZip } = require("./exchange-fixture.cjs");
     assert.equal(await snapshot(), edited);
     await choose([copy, bad]);
     await menu("fileAppendExchange");
+    await confirmDuplicates(2);
     await page.waitForSelector("#appDialog[open]");
     assert.match(await page.innerText("#appDialogMessage"), /Incompleto.zip/);
     await page.click("#appDialogActions button");
@@ -105,6 +113,7 @@ const { fixture, writeZip } = require("./exchange-fixture.cjs");
 
     await choose(copy);
     await menu("fileAppendExchange");
+    await confirmDuplicates(2);
     await ready();
     assert.equal(await page.evaluate(() => time), 51.84);
     const firstAppend = await snapshot();
@@ -125,6 +134,7 @@ const { fixture, writeZip } = require("./exchange-fixture.cjs");
     await fs.copyFile(copy, file);
     await choose([copy, file]);
     await menu("fileAppendExchange");
+    await confirmDuplicates(4);
     await ready();
     const batch = JSON.parse(await snapshot());
     assert.equal(batch.clips.length, 20);
@@ -155,6 +165,7 @@ const { fixture, writeZip } = require("./exchange-fixture.cjs");
     await choose(demo);
     for (const count of [5, 10]) {
       await menu("fileAppendExchange");
+      if (count === 10) await confirmDuplicates(2);
       await ready();
       assert.equal(await page.locator(".clip").count(), count);
       assert.equal(
@@ -205,6 +216,7 @@ const { fixture, writeZip } = require("./exchange-fixture.cjs");
     await page.locator(".newsDialog button").click();
     assert.equal(await page.evaluate(() => project.clips.length), 10);
     await page.getByText("Aggiungi tutte", { exact: true }).click();
+    await confirmDuplicates(2);
     await page.waitForFunction(() => project.clips.length === 15);
     await page.getByText("Scaletta", { exact: true }).click();
     await page.getByText("Compatta", { exact: true }).first().click();
@@ -232,6 +244,7 @@ const { fixture, writeZip } = require("./exchange-fixture.cjs");
     await page.waitForFunction(() => News.rows(project).length === 5);
     await options(-1);
     await page.locator(".zipCard").getByText("Ripristina").click();
+    await confirmDuplicates(1);
     await page.waitForFunction(() => News.rows(project).length === 6);
     await page.getByText("Espandi", { exact: true }).first().click();
     await page.click("#fitTracks");

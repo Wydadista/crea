@@ -498,8 +498,14 @@ function renderLibrary() {
 }
 async function imported(result) {
   if (result.media.length) {
+    const cfg=project.pointer && clone(project.pointer);
+    if(cfg?.version===2){
+      const images=result.media.filter(m=>m.kind==="image");
+      if(images.length&&!await pointerPreview.prepare({pointer:cfg,media:images,clips:images.map(m=>({mediaId:m.id}))}))return;
+    }
     beginPreviewPreparation();
     checkpoint();
+    if(cfg)project.pointer=cfg;
     project.media.push(...result.media);
     if (
       !project.canvasSize &&
@@ -2211,8 +2217,12 @@ function cutTimelineSelection() {
     toast(error.message);
   }
 }
-function pasteTimelineSelection() {
+async function pasteTimelineSelection() {
   try {
+    const voices = new Set(timelineClipboard?.clips?.filter(c=>c.story&&c.voiceNews).map(c=>c.story));
+    for(const r of project.news||[]) {
+      if(voices.has(r.id)&&News.clips(project,r).length&&!await StoryUI.confirmExisting(r,false)) return;
+    }
     const result = Timeline.pasteSelection(
       project,
       timelineClipboard,
@@ -2505,6 +2515,7 @@ function showContext(x, y) {
     m = c && mediaOf(c);
   $("convertStory").hidden = !selected().some(x =>
     !x.story && !x.broadcast && !x.stingerId && ["audio","video"].includes(mediaOf(x)?.kind));
+  StoryUI.context(c);
   $("smartSpread").hidden = m?.kind !== "audio" || !!(c.groupId || c.broadcast || c.stingerId);
   menu.querySelector('[data-action="photo-end"]').hidden=m?.kind!=="image"||!!(c.groupId||c.newsOverlay||c.stingerId||c.broadcast);
   if (c) $("activeTrack").value = c.track;
@@ -5344,6 +5355,7 @@ function importWorkZip(append, libraryOnly = false) {
         dialog.close();
       }
       if (!data) return;
+      if (append && !libraryOnly && !(await StoryUI.appended(data.project)).length) return;
       previewFocus = null;
       if (!append || !project.clips.length) {
         fitTimeline = true;

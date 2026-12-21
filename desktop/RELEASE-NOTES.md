@@ -1,3 +1,34 @@
+# AKhbar Studio 0.7.1
+
+## Modificare le foto in timeline
+
+Fai clic destro sulla foto o sullo screenshot nella timeline espansa. Le opzioni compaiono in cima al menu. Seleziona l’immagine della notizia, lasciando il titolo sulla sua traccia.
+
+- **Sostituisci foto…** conserva posizione, durata, effetti e collegamenti.
+- **Aggiungi foto prima…** e **Aggiungi foto dopo…** dividono a metà il tempo della foto selezionata.
+- **Inserisci più foto dopo…** ordina i file per nome e divide il tempo in parti uguali. Se la foto dura 12 secondi e ne aggiungi due, ottieni tre foto da 4 secondi.
+- **Elimina foto e riempi lo spazio** allunga prima la foto precedente o, se manca, la successiva. Serve una foto adiacente sulla stessa traccia, nella stessa notizia e senza un cambio di titolo fra le due. Se è l’unica foto del tema, usa **Sostituisci foto…**.
+
+La voce, il titolo e la notizia successiva restano fermi. **Ctrl+Z** annulla l’intera operazione. Per le clip unite puoi sostituire la foto. Per cambiare il numero di foto separa prima le clip unite.
+
+## Avviso sui doppioni
+
+Aggiungendo una notizia il programma la confronta con quelle già in timeline e con quelle appena accettate nello stesso gruppo. L’avviso indica il motivo e, quando disponibile, il minuto della prima copia. Controlla il titolo, l’articolo di origine, l’identità in archivio e i tratti in comune di una registrazione. Per i file audio importati dalla 0.7.1 confronta anche il contenuto del file, così un cambio di nome non nasconde il doppione.
+
+Puoi scegliere **Inserisci comunque**. Negli inserimenti multipli **Salta questa** lascia passare le altre notizie e **Esc** annulla tutto il gruppo. Se trascini dalla raccolta una notizia già presente, puoi raggiungerla o spostarla. Un titolo uguale può riferirsi a due servizi diversi, perciò la scelta resta a te.
+
+## Mouse naturale con lettura intelligente
+
+1. Sopra la timeline apri **Mouse naturale**. In **Mostra su** scegli **Solo screenshot** o **Tutte le immagini**.
+2. Attiva **Lettura intelligente** e, se vuoi, **Evidenzia la riga in lettura**. Premi **Applica**. Nei vecchi progetti applica le impostazioni una volta per passare alla nuova analisi.
+3. Al termine controlla il riepilogo delle righe, delle cifre e delle aree fotografiche. Con **Genera nuovo movimento** puoi variare percorso e pause.
+
+Il riconoscimento del testo italiano avviene sul computer. Il progetto conserva coordinate e parametri del movimento senza salvare la trascrizione. Il mouse segue la colonna principale, rallenta sulle cifre e visita le foto individuate. Si basa sull’immagine, senza interpretare il parlato. Le immagini aggiunte con la funzione attiva vengono analizzate automaticamente. La qualità dipende da risoluzione e impaginazione.
+
+**Evita i cursori già presenti** cerca la classica freccia bianca con bordo scuro. Nei video controlla tre fotogrammi dei tratti usati. Una freccia visibile per poco tempo o con un aspetto diverso può sfuggire. L’effetto si applica alle immagini. Una registrazione video da sola mantiene il suo cursore originale.
+
+Per le verifiche automatiche con un display disponibile usa `npm run test:photos` e `npm run test:exchange` nella cartella `desktop`.
+
 # AKhbar Studio 0.7.0
 
 ## Trasforma in notizia

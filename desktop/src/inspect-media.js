@@ -35,7 +35,15 @@ async function inspectMedia(ffprobe, file, format) {
     throw Error("Durata non riconosciuta: " + path.basename(file));
   if (!video && !data.streams.some((s) => s.codec_type === "audio"))
     throw Error("File multimediale non supportato");
+  // ZIP extraction and portable saves change file names. Compare audio content.
+  let digest;
+  if (kind === "audio") {
+    const hash = require("node:crypto").createHash("sha256");
+    for await (const chunk of require("node:fs").createReadStream(file)) hash.update(chunk);
+    digest = hash.digest("hex");
+  }
   return {
+    ...(digest ? {digest} : {}),
     id: randomUUID(),
     path: file,
     url: pathToFileURL(file).href,

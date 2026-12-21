@@ -1,4 +1,6 @@
-# AKhbar Studio 0.7.0 · Montaggio della puntata
+# AKhbar Studio 0.7.1 · Montaggio della puntata
+
+[Modifica le foto in timeline, controlla i doppioni e attiva la lettura intelligente](RELEASE-NOTES.md)
 
 ## Montaggio rapido
 

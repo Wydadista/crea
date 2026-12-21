@@ -649,7 +649,7 @@ async function renderProject(
         rasters.set(c.id, { ...r, folder });
       }
     const Pointer = require("./pointer");
-    const pointerPlan = Pointer.plan(p);
+    const pointerPlan = Pointer.plan(p,fps);
     const pointerFile = path.join(dir,"mouse.pam");
     if(pointerPlan.length) {
       const {pixels,size} = Pointer.arrow(p.pointer,H);
@@ -1014,17 +1014,29 @@ async function renderProject(
       }
       if (pointerPlan.length) {
         const commands=[];
-        let last="";
+        let last="",previousBox="",visible=false,lit=false;
         for(let n=0;n<Math.round(d*fps);n++) {
-          const pos=Pointer.at(pointerPlan,start+n/fps,W,H);
-          const [x,y]=pos||[-1000,-1000];
-          if(last===String(pos)) continue;
-          last=String(pos);
-          commands.push(Math.max(0,(n-.25)/fps).toFixed(6)+" overlay@mouse x "+x+",overlay@mouse y "+y);
+          const t=start+n/fps, pos=Pointer.at(pointerPlan,t,W,H);
+          const box=Pointer.highlight(pointerPlan,t,W,H);
+          const updates=[];
+          if(pos)visible=true;
+          if(box)lit=true;
+          if(String(pos)!==last){
+            const [x,y]=pos||[-1000,-1000];
+            updates.push("overlay@mouse x "+x,"overlay@mouse y "+y);
+            last=String(pos);
+          }
+          if((box||lit)&&String(box)!==previousBox){
+            const [x,y,w,h]=box||[-100,-100,1,1];
+            updates.push("drawbox@row x "+x,"drawbox@row y "+y,"drawbox@row w "+w,"drawbox@row h "+h);
+            previousBox=String(box);
+          }
+          if(updates.length)commands.push(Math.max(0,(n-.25)/fps).toFixed(6)+" "+updates.join(","));
         }
-        if(commands.length && (commands.length>1 || last!=="null")) {
+        if(visible) {
           args.push("-i",pointerFile);
-          filters.push("["+video+"]sendcmd=c='"+commands.join(";")+" '[motion]");
+          const highlight=lit?",drawbox@row=x=-100:y=-100:w=1:h=1:color=0xffd447@0.28:t=fill":"";
+          filters.push("["+video+"]sendcmd=c='"+commands.join(";")+"'"+highlight+"[motion]");
           filters.push("[motion]["+index+":v]overlay@mouse=0:0:format=auto:repeatlast=1[withmouse]");
           video="withmouse";
         }
